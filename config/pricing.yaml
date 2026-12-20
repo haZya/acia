@@ -1,0 +1,34 @@
+# Indicative list prices captured from the planning pack (verified 2026-12-19/20;
+# refresh before the full evaluation run). All cost figures derived from this file
+# are ESTIMATES, not invoices. Currency: USD.
+version: "2026-12-19"
+currency: USD
+budget_cap_usd: 50
+
+inference_per_million_tokens:
+  ergo_global:     {input: 1.00, output: 3.00, cache_read: 0.03, cache_write: 1.25}
+  ergo_us:         {input: 1.10, output: 3.30, cache_read: 0.033, cache_write: 1.375}
+  unverified:      {input: null, output: null, cache_read: null, cache_write: null}
+
+context:
+  price_per_agent_unit_usd: 0.04
+  trial_agent_units: 3750
+  structured_graph_storage_usd_per_gb_month: 0.0
+  unstructured_graph_storage_usd_per_gb_month: 5.0
+
+managed_kb:
+  index_storage_usd_per_gb_raw_month: 5.0
+  retrieve_usd_per_1000_calls: 1.0
+  agentic_retrieve_usd_per_1000_calls: 4.0
+
+agentcore:
+  runtime_arm_vcpu_usd_per_hour: 0.1276
+  runtime_arm_memory_usd_per_gb_hour: 0.0169
+  gateway_usd_per_1000_invocations: 0.005
+  evaluations_usd_per_1000_orchestration_tasks: 0.50
+  judge_tokens_per_million: {input: 0.20, output: 1.00}
+
+notes:
+  - "Managed KB parsing, managed embeddings and managed reranking are listed at $0 incremental."
+  - "CloudWatch logs/traces and Transaction Search are billed by CloudWatch; small volumes here."
+  - "See docs/decisions.md for pricing sources and any updates."

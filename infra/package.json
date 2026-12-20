@@ -1,0 +1,27 @@
+{
+  "name": "acia-infra",
+  "version": "0.1.0",
+  "private": true,
+  "description": "CDK app for the Amazon Corporate Intelligence Assistant PoC (data foundation and optional stacks)",
+  "bin": {
+    "acia-infra": "bin/acia.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "synth": "cdk synth",
+    "lint": "tsc --noEmit"
+  },
+  "dependencies": {
+    "aws-cdk-lib": "2.279.0",
+    "constructs": "10.8.1"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "aws-cdk": "2.1151.0",
+    "ts-node": "10.9.2",
+    "typescript": "5.9.3"
+  },
+  "engines": {
+    "node": ">=20.12"
+  }
+}

@@ -1,0 +1,85 @@
+# Snapshot sourcing defaults. Real contact email and role->email mapping stay in
+# environment variables or gitignored config/local/ — never commit real values.
+snapshot_id: "2026-12-19"
+as_of_date: "2026-12-19"
+region: "us-east-1"
+name_prefix: "corp-intel-poc"
+
+company:
+  name: "Amazon.com, Inc."
+  cik: "0001018724"
+  ticker: "AMZN"
+
+sec:
+  submissions_url: "https://data.sec.gov/submissions/CIK0001018724.json"
+  companyfacts_url: "https://data.sec.gov/api/xbrl/companyfacts/CIK0001018724.json"
+  archives_base: "https://www.sec.gov/Archives/edgar/data/1018724"
+  contact_email_env: "ACIA_SEC_CONTACT_EMAIL"
+  # Placeholder only; fetch scripts refuse to run SEC requests without a real
+  # contact email supplied via the environment.
+  user_agent_template: "ACIA-PoC-Research <ACIA_SEC_CONTACT_EMAIL>"
+  max_requests_per_second: 8   # SEC fair-access cap is 10 req/s total
+  retry_attempts: 3
+  backoff_seconds: 1.5
+  forms:
+    annual_reports:
+      count: 3
+      fiscal_years: [2023, 2024, 2025]
+    quarterly_reports:
+      latest_count: 4
+    earnings_8k_ex99_1:
+      latest_count: 8
+    proxy_def14a:
+      latest_count: 1
+  filings_index_forms: ["10-K", "10-Q", "8-K", "DEF 14A"]
+  filings_index_since: "2023-01-01"
+
+press:
+  archive_url: "https://press.aboutamazon.com/press-release-archive"
+  language: "English (US)"
+  since: "2023-01-01"
+  max_items: 70
+  categories: ["Corporate", "Financial", "AWS", "Deals", "Leadership", "Workforce", "Infrastructure", "Regulatory"]
+  # Curated URL allowlist is finalized after the Phase 1 snapshot plan is reviewed.
+  curated_urls: []
+
+about_amazon_news:
+  max_items: 20
+  allowlist:
+    - "https://www.aboutamazon.com/news/aws/amazon-invests-additional-4-billion-anthropic-ai"
+    - "https://www.aboutamazon.com/news/company-news/amazon-anthropic-ai-investment"
+
+ir:
+  enabled: false   # optional Playwright snapshot; SEC 8-K exhibits are the default source
+  summary_url: "https://ir.aboutamazon.com/quarterly-results/default.aspx"
+
+kb:
+  public_prefix: "public/"
+  restricted_prefix: "restricted/"
+  data_sources:
+    public:
+      name: "corp-intel-public-docs"
+      prefix: "public/"
+      acl_enabled: false
+    restricted:
+      name: "corp-intel-restricted-demo"
+      prefix: "restricted/"
+      acl_enabled: true
+      global_acl_s3_key: "restricted/global-acl.json"
+  acl_logical_roles: ["analyst", "lead"]   # placeholder roles only; mapping stays local/untracked
+  local_acl_mapping_file: "config/local/acl-users.yaml"
+
+synthetic_restricted_docs:
+  - id: "SYNTHETIC_ir_q3_prep_note"
+    file: "SYNTHETIC_ir_q3_prep_note.md"
+    allowed_roles: ["lead"]
+  - id: "SYNTHETIC_deal_desk_memo"
+    file: "SYNTHETIC_deal_desk_memo.md"
+    allowed_roles: ["lead"]
+  - id: "SYNTHETIC_board_update"
+    file: "SYNTHETIC_board_update.md"
+    allowed_roles: ["analyst", "lead"]
+
+corpus_limits:
+  max_kb_documents: 120
+  max_raw_structured_extract_mb: 5

@@ -1,0 +1,44 @@
+# Discovery-driven XBRL concept roles. Tags are candidates only: build_structured.py
+# keeps only tags actually present in the frozen companyfacts snapshot and writes a
+# concept discovery report. Verify tags against the snapshot before freezing CQs.
+roles:
+  net_sales:
+    description: "Consolidated net sales (called revenue in everyday language)"
+    candidates:
+      - RevenueFromContractWithCustomerExcludingAssessedTax   # current tag
+      - SalesRevenueNet                                        # legacy tag, deprecated 2018-01-31
+    legacy_tags: [SalesRevenueNet]
+    dedup_rule: "prefer current tag when both exist for the same period; never sum both"
+  operating_income:
+    description: "Consolidated operating income"
+    candidates: [OperatingIncomeLoss]
+  net_income:
+    description: "Consolidated net income"
+    candidates: [NetIncomeLoss]
+  diluted_eps:
+    description: "Diluted earnings per share (unit USD/shares)"
+    candidates: [EarningsPerShareDiluted]
+  assets:
+    description: "Total assets (instant fact)"
+    candidates: [Assets]
+  stockholders_equity:
+    description: "Total stockholders' equity (instant fact)"
+    candidates: [StockholdersEquity]
+  operating_cash_flow:
+    description: "Net cash provided by operating activities (annual/quarterly durations)"
+    candidates: [NetCashProvidedByUsedInOperatingActivities]
+  capex:
+    description: "Purchases of property and equipment (cash flow investing)"
+    candidates: [PaymentsToAcquirePropertyPlantAndEquipment]
+  # Extended roles (optional; keeps the table flexible without asserting tags exist).
+  cash_and_equivalents:
+    description: "Cash and cash equivalents (instant)"
+    candidates: [CashAndCashEquivalentsAtCarryingValue]
+  long_term_debt:
+    description: "Long-term debt (instant)"
+    candidates: [LongTermDebtNoncurrent, LongTermDebt]
+
+allowed_units: ["USD", "USD/shares", "shares"]
+annual_duration_min_days: 300
+quarterly_duration_min_days: 80
+quarterly_duration_max_days: 100

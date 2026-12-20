@@ -1,0 +1,30 @@
+# Experimental arms. All three share snapshot, model, prompt skeleton and limits.
+# Harness resource names/ARNs are resolved at runtime from deployment state (untracked).
+arms:
+  model:
+    label: "Model only (A)"
+    harness: corp-intel-model-only
+    tools: []
+    allowed_tools: []
+    prompt_file: assistant/prompts/base.md
+  kb:
+    label: "Vector KB only (B)"
+    harness: corp-intel-kb-only
+    gateway: corp-intel-kb-gw
+    tools: ["kb"]
+    prompt_file: assistant/prompts/kb.md
+  context:
+    label: "Context On (C)"
+    harness: corp-intel-context-on
+    gateway: corp-intel-context-gw
+    tools: ["context"]
+    prompt_file: assistant/prompts/context.md
+default_arm: context
+
+optional_stretch_arms:
+  c2_builtin_only:
+    enabled: false
+    description: "Second Agent Context with built-in ontologies only (no custom ontology)"
+  second_model:
+    enabled: false
+    description: "Run Context On with a second model on the core 12 CQs"

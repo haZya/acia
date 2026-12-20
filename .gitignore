@@ -1,0 +1,57 @@
+# --- OS / editors ---
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# --- Python ---
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+
+# --- Node / web ---
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
+npm-debug.log*
+
+# --- CDK ---
+cdk.out/
+infra/cdk.out/
+
+# --- Local config, secrets, credentials (never commit) ---
+.env
+.env.*
+!.env.example
+*.local.*
+config/local/*
+!config/local/.gitkeep
+*.pem
+*.key
+.aws/
+assistant/agentcore/.env.local
+assistant/**/.env.local
+assistant/.agentcore/
+assistant/**/cdk.out/
+
+# --- Generated data & artifacts (never commit raw/generated data) ---
+artifacts/
+data/raw/
+data/snapshot/
+data/curated/
+data/plan/
+data/qa/
+data/kb/
+data/seed/global-acl.json
+*.parquet
+*.jsonl
+
+# --- Eval raw outputs ---
+evals/runs/
+artifacts/eval/

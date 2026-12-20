@@ -1,0 +1,37 @@
+# Model and harness configuration (committed defaults; override via env/config/local).
+# Verified 2026-12-20 (read-only): amazon.ergo-1.0 ACTIVE; system-defined inference
+# profiles us.amazon.ergo-1.0 and global.amazon.ergo-1.0 both ACTIVE in us-east-1.
+default_model: global.amazon.ergo-1.0
+models:
+  ergo_global:
+    id: global.amazon.ergo-1.0
+    provider: bedrock
+    routing: global-cross-region
+    context_window: 1000000
+    knowledge_cutoff: "2026-06"
+    pricing_ref: ergo_global
+  ergo_us:
+    id: us.amazon.ergo-1.0
+    provider: bedrock
+    routing: us-cross-region
+    context_window: 1000000
+    knowledge_cutoff: "2026-06"
+    pricing_ref: ergo_us
+  fallback_sonnet_global:
+    id: global.anthropic.claude-sonnet-5
+    provider: bedrock
+    routing: global-cross-region
+    # Verified ACTIVE in us-east-1 on 2026-12-20 via list-inference-profiles.
+    # Pricing NOT verified — refresh config/pricing.yaml before using this fallback.
+    pricing_ref: unverified
+# Environment variable that can override default_model without editing files.
+model_env_var: MODEL_ID
+# Harness limits (same for all three scored arms).
+harness_limits:
+  max_iterations: 12
+  timeout_seconds: 300
+  max_tokens: 4096
+  idle_runtime_session_timeout: 300
+  max_lifetime: 3600
+memory:
+  enabled: false
