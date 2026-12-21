@@ -6,6 +6,9 @@ land. This file records the conventions that apply from Phase 0 onward.
 - **Phase 1 data foundation:** see [`phase1-data-foundation.md`](phase1-data-foundation.md)
   for the snapshot pipeline, publish/KB sync, `make up` / `make down`, gate artifacts and
   known data notes.
+- **Phase 2 semantic layer:** see [`phase2-context-semantic-layer.md`](phase2-context-semantic-layer.md)
+  for the ontology, Context provisioning stages, grounding allowlist review, customization
+  uploads, direct smoke validation and Context cleanup.
 
 ## Permission gate
 

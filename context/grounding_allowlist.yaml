@@ -1,0 +1,93 @@
+# Grounding allowlist for AWS Context structured-data grounding.
+#
+# Only links that match this allowlist are accepted by scripts/context_provision.py.
+# Everything else is dropped from the proposal (column links) or rejected with a
+# recorded reason (table links). Decisions and evidence are recorded in
+# context/grounding_decisions.md.
+version: 1
+snapshot_id: "2026-12-19"
+
+tables:
+  financial_facts:
+    allowed_classes:
+      - ReportedFinancialFact
+    columns:
+      fact_key: factKey
+      taxonomy: taxonomy
+      concept: hasConceptTag
+      concept_label: conceptLabel
+      unit: unit
+      value: hasValue
+      duration_days: durationDays
+      is_instant: isInstant
+      is_annual_duration: isAnnualDuration
+      is_latest_for_period: isLatestForPeriod
+      filed_date: filedDate
+      form: factFormType
+      fiscal_period: factFiscalPeriod
+
+  filings_index:
+    allowed_classes:
+      - FinancialFiling
+    columns:
+      accession_number: accessionNumber
+      form: formType
+      filing_date: filedOn
+      primary_doc_url: primaryDocUrl
+      items: items
+      snapshot_id: snapshotId
+
+  segment_quarterly:
+    allowed_classes:
+      - SegmentQuarterlyMetric
+    columns:
+      fiscal_year: segmentFiscalYear
+      fiscal_period: segmentFiscalPeriod
+      segment: segment
+      period_end_date: periodEndDate
+      revenue_usd: segmentRevenueUsd
+      operating_income_usd: segmentOperatingIncomeUsd
+      operating_margin_pct: operatingMarginPct
+      source_accession: sourceAccession
+      source_url: metricSourceUrl
+      source_kind: sourceKind
+      verified_by: verifiedBy
+      notes: metricNotes
+
+  corporate_events:
+    allowed_classes:
+      - CorporateEvent
+      - AcquisitionEvent
+      - InvestmentEvent
+      - PartnershipEvent
+      - InfrastructureInvestmentEvent
+      - FinancingEvent
+      - LeadershipChangeEvent
+      - CapitalReturnEvent
+      - WorkforceEvent
+      - RegulatoryEvent
+    columns:
+      event_id: eventId
+      event_category: eventCategory
+      title: corporateEventTitle
+      event_date: eventDate
+      status: eventStatus
+      status_as_of: statusAsOf
+      counterparty: counterparty
+      amount_usd: amountUsd
+      amount_as_stated: amountAsStated
+      business_segment: businessSegment
+      summary: eventSummary
+      source_type: eventSourceType
+      source_url: eventSourceUrl
+      source_doc_id: eventSourceDocId
+      confidence: eventConfidence
+      notes: eventNotes
+
+# Explicitly rejected link patterns and the reason recorded for each reject.
+reject_reasons:
+  table_not_in_allowlist: "Table is not one of the four curated structured assets."
+  class_not_allowed_for_table: "Suggested class does not match the table's domain meaning in the ontology."
+  column_link_dropped: "Column link was not on the allowlist for this table (generic, wrong domain, or redundant with the table-level link)."
+  column_property_mismatch: "Suggested property is not the allowlisted domain/range property for this column."
+  generic_or_wrong_column: "Column is an internal surrogate or snapshot bookkeeping field with no domain property."

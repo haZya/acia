@@ -45,7 +45,7 @@ def _cdk_env(region: str, profile: str | None, *, skip_kb_data_sources: bool = F
     env["AWS_REGION"] = region
     env["AWS_DEFAULT_REGION"] = region
     env["CDK_DEFAULT_REGION"] = region
-    env["ACIA_PHASE"] = "1"
+    env["ACIA_PHASE"] = os.environ.get("ACIA_PHASE", "2")
     env.pop("CDK_DEFAULT_ACCOUNT", None)
     if skip_kb_data_sources:
         env["ACIA_SKIP_KB_DATA_SOURCES"] = "true"
@@ -140,16 +140,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--skip-deploy", action="store_true")
     parser.add_argument("--skip-publish", action="store_true")
     parser.add_argument("--skip-sync", action="store_true")
+    parser.add_argument("--skip-context", action="store_true", help="skip Phase 2 Context provisioning")
     args = parser.parse_args(argv)
 
     cfg = load_config("sources")
     if not args.apply:
-        print("DRY RUN: Phase 1 up sequence (no AWS calls):")
+        print("DRY RUN: ACIA up sequence (no AWS calls):")
         print(f"  1. fresh stack: cdk deploy {STACK_NAME} base resources -> upload restricted/global-acl.json -> deploy Managed KB data sources")
         print("     existing stack: cdk deploy updates in place")
         print("  2. export stack outputs -> artifacts/stack-outputs.json")
         print("  3. publish_snapshot.py --apply (raw/curated/KB S3 uploads, Iceberg tables, DynamoDB events)")
         print("  4. sync_kb.py --apply (ingestion jobs for both data sources + Retrieve smoke tests)")
+        print("  5. context_provision.py --apply --stage all (Phase 2: ontology, connections, Agent Context, grounding, customization, instructions)")
         print("Re-run with --apply after explicit approval. Budget cap: $50; run `make down` when idle.")
         return 0
 
@@ -214,12 +216,23 @@ def main(argv: list[str] | None = None) -> int:
         if rc != 0:
             raise RuntimeError("sync_kb failed (see artifacts/phase1/kb_sync.json)")
 
+    if not args.skip_context:
+        print("Provisioning Phase 2 AWS Context semantic layer...")
+        provision = _import_script("context_provision")
+        ctx_argv = ["--apply", "--stage", "all", "--region", args.region]
+        if args.profile:
+            ctx_argv += ["--profile", args.profile]
+        rc = provision.main(ctx_argv)
+        report["steps"]["context_provision"] = {"exit_code": rc}
+        if rc != 0:
+            raise RuntimeError("context_provision failed (see artifacts/context-state.json and artifacts/phase2/)")
+
     report["completed_at"] = utc_now()
     report["elapsed_seconds"] = round(time.time() - started, 1)
     report["ok"] = True
     PHASE1_ARTIFACTS.mkdir(parents=True, exist_ok=True)
     write_json(PHASE1_ARTIFACTS / "up_report.json", report)
-    print(f"Phase 1 up completed in {report['elapsed_seconds']}s.")
+    print(f"Up completed in {report['elapsed_seconds']}s.")
     return 0
 
 

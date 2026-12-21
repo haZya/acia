@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
-"""Tear down the Phase 1 data stack cleanly (export-safe teardown + tracing post-state).
+"""Tear down the ACIA PoC stack cleanly (export-safe teardown + tracing post-state).
 
 Default mode is a DRY RUN. Pass --apply only after explicit approval.
 Order:
-  1. Empty versioned raw + KB S3 buckets (all object versions/delete markers).
-  2. Delete Iceberg tables in the S3 Tables namespace (created by PyIceberg, not CFN).
-  3. cdk destroy PocDataStack and wait for DELETE_COMPLETE.
-  4. Verify no corp-intel-poc-* S3/S3 Tables/DynamoDB/Glue/KB/IAM resources remain.
-  5. Apply tracing post-state rule via toggle_tracing.py off --apply (no-op if pre-state XRay and already off).
-Local snapshot/curated/KB/artifacts are kept so `make up` can rebuild.
+  1. Delete ACIA-owned AWS Context resources (Agent Context -> curation
+     policies -> connections -> custom ontologies; async waits).
+  2. Empty versioned raw + KB S3 buckets (all object versions/delete markers).
+  3. Delete Iceberg tables in the S3 Tables namespace (created by PyIceberg, not CFN).
+  4. cdk destroy PocDataStack and wait for DELETE_COMPLETE.
+  5. Verify no corp-intel-poc-* S3/S3 Tables/DynamoDB/Glue/KB/IAM or ACIA-owned
+     Context resources remain.
+  6. Apply tracing post-state rule via toggle_tracing.py off --apply (no-op if pre-state XRay and already off).
+Local snapshot/curated/KB/artifacts/context-state remain so `make up` can rebuild.
 """
 from __future__ import annotations
 
@@ -24,6 +27,11 @@ from typing import Any
 
 from aws_state import STACK_NAME, fetch_and_save_stack_outputs
 from common import PROJECT_ROOT, make_boto3_session, redact_aws_text, resolve_aws_profile, utc_now, write_json
+from context_provision import (
+    STATE_PATH as CONTEXT_STATE_PATH,
+    cleanup_context_resources,
+    verify_context_clean,
+)
 
 PHASE1_ARTIFACTS = PROJECT_ROOT / "artifacts" / "phase1"
 INFRA_DIR = PROJECT_ROOT / "infra"
@@ -37,7 +45,7 @@ def _cdk_env(region: str, profile: str | None) -> dict[str, str]:
     env["AWS_REGION"] = region
     env["AWS_DEFAULT_REGION"] = region
     env["CDK_DEFAULT_REGION"] = region
-    env["ACIA_PHASE"] = "1"
+    env["ACIA_PHASE"] = os.environ.get("ACIA_PHASE", "2")
     env.pop("CDK_DEFAULT_ACCOUNT", None)
     env.pop("ACIA_SKIP_KB_DATA_SOURCES", None)
     return env
@@ -187,6 +195,12 @@ def verify_clean(session, region: str) -> dict[str, Any]:
         return out
 
     kbs = safe("bedrock-agent", _kbs, [])
+    from botocore.config import Config
+
+    ctx_client = session.client("context", config=Config(read_timeout=120, connect_timeout=10, retries={"max_attempts": 2}))
+    context_info = verify_context_clean(ctx_client)
+    for k, v in (context_info.get("context_verification_errors") or {}).items():
+        errors[k] = v
     return {
         "s3_buckets": buckets,
         "s3tables_buckets": table_buckets,
@@ -195,8 +209,13 @@ def verify_clean(session, region: str) -> dict[str, Any]:
         "glue_databases": glue_databases,
         "iam_roles": roles,
         "knowledge_bases": [k.get("name") for k in kbs],
+        "context_agent_contexts": context_info.get("context_agent_contexts", []),
+        "context_connections": context_info.get("context_connections", []),
+        "context_ontologies": context_info.get("context_ontologies", []),
+        "context_curation_policies": context_info.get("context_curation_policies", []),
         "verification_errors": errors,
-        "clean": not any([buckets, table_buckets, tables, connections, glue_databases, roles, kbs]),
+        "clean": not any([buckets, table_buckets, tables, connections, glue_databases, roles, kbs])
+        and bool(context_info.get("context_clean")),
     }
 
 
@@ -220,16 +239,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--region", default="us-east-1")
     parser.add_argument("--profile", default=None)
     parser.add_argument("--skip-verify", action="store_true")
+    parser.add_argument("--skip-context", action="store_true", help="skip AWS Context resource cleanup (not recommended)")
+    parser.add_argument("--context-timeout", type=float, default=420.0, help="seconds to wait for Context deletes (ontology cooldown)")
     args = parser.parse_args(argv)
 
     if not args.apply:
-        print("DRY RUN: Phase 1 teardown sequence (no AWS calls):")
-        print("  1. empty versioned raw and KB S3 buckets (all versions/delete markers)")
-        print("  2. delete Iceberg tables in S3 Tables namespace corp_intel")
-        print("  3. cdk destroy corp-intel-poc-data and wait for DELETE_COMPLETE")
-        print("  4. verify no corp-intel-poc-* resources remain (S3, S3 Tables, DynamoDB, Glue, IAM, KB)")
-        print("  5. apply Transaction Search post-state rule (toggle_tracing.py off --apply)")
-        print("Re-run with --apply after explicit approval. Local snapshot/curated/KB/artifacts are kept.")
+        print("DRY RUN: ACIA teardown sequence (no AWS calls):")
+        print("  1. delete ACIA-owned Context resources (Agent Context, curation policy, connections, custom ontologies) and wait")
+        print("  2. empty versioned raw and KB S3 buckets (all versions/delete markers)")
+        print("  3. delete Iceberg tables in S3 Tables namespace corp_intel")
+        print("  4. cdk destroy corp-intel-poc-data and wait for DELETE_COMPLETE")
+        print("  5. verify no corp-intel-poc-* resources remain (S3, S3 Tables, DynamoDB, Glue, IAM, KB, Context)")
+        print("  6. apply Transaction Search post-state rule (toggle_tracing.py off --apply)")
+        print("Re-run with --apply after explicit approval. Local snapshot/curated/KB/artifacts/context-state are kept.")
         return 0
 
     started = time.time()
@@ -241,6 +263,24 @@ def main(argv: list[str] | None = None) -> int:
     session = make_boto3_session(args.region, args.profile)
     cfn = session.client("cloudformation")
     report: dict[str, Any] = {"started_at": utc_now(), "region": args.region, "steps": {}}
+
+    # 1. Context resources first: connections/ontology cannot be deleted while
+    # the Agent Context still maps them.
+    if not args.skip_context:
+        from botocore.config import Config
+
+        ctx_client = session.client(
+            "context", config=Config(read_timeout=220, connect_timeout=10, retries={"max_attempts": 2})
+        )
+        print("Deleting ACIA-owned AWS Context resources (Agent Context, curation policy, connections, ontologies)...")
+        context_cleanup = cleanup_context_resources(
+            ctx_client,
+            state_path=CONTEXT_STATE_PATH,
+            timeout=args.context_timeout,
+            log=lambda msg: print("  " + msg),
+        )
+        report["steps"]["context_cleanup"] = context_cleanup
+        print(f"Context cleanup clean={context_cleanup.get('clean')} steps={len(context_cleanup.get('steps', {}))} errors={context_cleanup.get('errors')}")
 
     outputs: dict[str, str] = {}
     stack_exists = True

@@ -74,6 +74,32 @@ See `docs/runbooks/phase1-data-foundation.md` for commands, expected counts and 
 `publish_snapshot.py`, `sync_kb.py`, `up.py` and `teardown.py` default to dry runs and require
 `--apply` (the Makefile's `publish`, `sync-kb`, `up`, `down` targets) after explicit approval.
 
+## Phase 2 AWS Context semantic layer
+
+- **Ontology:** 36-class custom Turtle ontology (`ontology/corporate-intelligence.ttl`)
+  with rules R1-R7, SHACL shapes, per-class identity/label properties and a citation to the
+  FY2025 Form 10-K Note 10 for R2; validated locally with rdflib and pyshacl.
+- **Context provisioning:** `scripts/context_provision.py` (idempotent, dry-run default,
+  `--stage`) creates the custom ontology, three connections (`glue-s3tables-financials`,
+  `glue-dynamodb-events`, `kb-corp-docs`), the `corp-intel-poc` Agent Context with
+  Glue-to-Data and KB-to-custom+Enterprise+BusinessProcess mappings, reviews grounding
+  proposals against `context/grounding_allowlist.yaml`, uploads the data dictionary and
+  verified SQL examples, and sets retrieval instructions. State stays in untracked
+  `artifacts/context-state.json` and `artifacts/context-ids.json`.
+- **Customization:** `context/data_dictionary.md`, `context/query_examples.sql` (10
+  single-statement queries with table-ARN placeholders rendered at provisioning time),
+  `context/retrieval_instructions.md`, `context/grounding_allowlist.yaml`,
+  `context/grounding_decisions.md`.
+- **Direct validation:** `scripts/context_smoke.py` runs graph checks, ExecuteSql checks and
+  `AgenticRetrieveStream` on the 12 core CQs directly against the Agent Context, writing
+  untracked `artifacts/phase2/context_smoke.json` and `.md`.
+- **Lifecycle:** `make context`, `make context-import`, `make context-inspect`,
+  `make context-smoke`, `make context-status`; `make up` provisions Context after KB sync;
+  `make down` deletes Context resources before destroying the data stack.
+
+See `docs/runbooks/phase2-context-semantic-layer.md` for the approval-gated stage workflow,
+grounding review loop and Glue catalog discovery opt-in/restore note.
+
 ## Quickstart
 
 Prerequisites: Python 3.12-3.13 with `uv`, Node >= 20.12, GNU make, and an AWS profile selected
@@ -88,10 +114,10 @@ make synth                      # synthesize the CDK app; no AWS calls
 make snapshot                   # local snapshot pipeline (public network; no AWS writes)
 ```
 
-`make up`, `make down`, snapshot publish steps, `make context`, `make eval` and
-`make tracing-on/off` touch AWS and require explicit approval for that action. See
-`AGENTS.md` for the permission gate, budget, hygiene rules and MCP setup, and
-`docs/runbooks/README.md` for operator conventions.
+`make up`, `make down`, snapshot publish steps, `make context` (and its stage targets),
+`make context-smoke`, `make eval` and `make tracing-on/off` touch AWS and require explicit
+approval for that action. See `AGENTS.md` for the permission gate, budget, hygiene rules and
+MCP setup, and `docs/runbooks/README.md` for operator conventions.
 
 ## Configuration
 

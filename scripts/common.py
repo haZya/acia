@@ -201,7 +201,10 @@ def redact_aws_text(text: str) -> str:
         value = m.group(1)
         return value if value in allowed else "<account-id>"
 
-    text = re.sub(r"(?<![\d-])(\d{12})(?![\d-])", _acct, text)
+    # Match a standalone 12-digit run, including inside hyphenated names such
+    # as corp-intel-poc-kb-<account>-us-east-1, but not inside alphanumeric
+    # hex IDs or hashes.
+    text = re.sub(r"(?<![0-9A-Za-z])(\d{12})(?![0-9A-Za-z])", _acct, text)
     return scrub_secrets(text)
 
 
