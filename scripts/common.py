@@ -192,6 +192,19 @@ def scrub_secrets(text: str) -> str:
     return text
 
 
+def redact_aws_text(text: str) -> str:
+    """Redact ARNs and non-example 12-digit account IDs from console/log text."""
+    allowed = {"111122223333", "123456789012", "012345678901", "210987654321"}
+    text = re.sub(r"arn:aws[a-z-]*:[^\s\"'`,;)\]]+", "<arn>", text)
+
+    def _acct(m):
+        value = m.group(1)
+        return value if value in allowed else "<account-id>"
+
+    text = re.sub(r"(?<![\d-])(\d{12})(?![\d-])", _acct, text)
+    return scrub_secrets(text)
+
+
 def assert_no_real_emails(obj: Any, *, allow_examples: bool = False) -> None:
     """Defensive check for objects about to be written to tracked/sanitized files."""
     blob = json.dumps(obj) if not isinstance(obj, str) else obj

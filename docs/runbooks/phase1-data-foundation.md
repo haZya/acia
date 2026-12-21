@@ -80,9 +80,14 @@ make sync-kb     # start ingestion for both data sources + smoke Retrieve
 make down        # empty buckets, delete Iceberg tables, cdk destroy, verify clean, tracing post-state
 ```
 
-`make up` runs `scripts/up.py --apply`: CDK deploy `corp-intel-poc-data` -> export outputs to
-untracked `artifacts/stack-outputs.json` -> `publish_snapshot.py --apply` ->
-`sync_kb.py --apply`.
+`make up` runs `scripts/up.py --apply`. On a fresh stack it deploys `corp-intel-poc-data` in
+two phases: first the base resources (buckets, S3 Tables bucket/namespace, DynamoDB, Glue,
+Managed KB, IAM roles), then uploads the generated `restricted/global-acl.json`, then updates
+the stack to create the two Managed KB data sources. This two-phase step is required because
+`RestrictedDemoDataSource` validates that the global ACL S3 URI already exists at creation time.
+On an existing stack it deploys updates in place. `up.py` then exports outputs to untracked
+`artifacts/stack-outputs.json`, runs `publish_snapshot.py --apply`, and runs `sync_kb.py --apply`.
+`cdk synth` always synthesizes the full stack (both data sources).
 
 Physical names keep the `corp-intel-poc-` prefix: raw/KB buckets, table bucket
 `corp-intel-poc-tables-<account>-<region>`, DynamoDB table `corp-intel-poc-corporate-events`

@@ -90,6 +90,10 @@ SEGMENT_SCHEMA = pa.schema(
 
 EXPECTED_SEGMENTS = ("North America", "International", "AWS")
 ALLOWED_EVENT_STATUSES = ("ANNOUNCED", "CLOSED", "TERMINATED", "COMPLETED", "ONGOING")
+ALLOWED_EVENT_CATEGORIES = (
+    "ACQUISITION", "INVESTMENT", "PARTNERSHIP", "INFRASTRUCTURE", "LEADERSHIP",
+    "CAPITAL_RETURN", "WORKFORCE", "REGULATORY", "FINANCING", "OTHER",
+)
 ALLOWED_SOURCE_TYPES = ("PRESS_RELEASE", "SEC_FILING", "EARNINGS_RELEASE")
 
 
@@ -517,6 +521,8 @@ def build_corporate_events(
             errors.append(f"{eid}: invalid event_date {event_date!r}")
         if e.get("event_sk") != f"{event_date}#{eid}":
             errors.append(f"{eid}: event_sk must be '<event_date>#<event_id>'")
+        if e.get("event_category") not in ALLOWED_EVENT_CATEGORIES:
+            errors.append(f"{eid}: invalid event_category {e.get('event_category')!r}")
         if e.get("status") not in ALLOWED_EVENT_STATUSES:
             errors.append(f"{eid}: invalid status {e.get('status')!r}")
         if e.get("source_type") not in ALLOWED_SOURCE_TYPES:

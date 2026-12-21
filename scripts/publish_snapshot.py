@@ -130,6 +130,41 @@ def _plan_raw_uploads(snapshot_id: str, manifest: dict[str, Any]) -> list[tuple[
     return uploads
 
 
+def _list_keys(s3, bucket: str, prefix: str) -> list[str]:
+    keys: list[str] = []
+    token = None
+    while True:
+        kw: dict[str, Any] = {"Bucket": bucket, "Prefix": prefix, "MaxKeys": 1000}
+        if token:
+            kw["ContinuationToken"] = token
+        resp = s3.list_objects_v2(**kw)
+        keys.extend(o["Key"] for o in (resp.get("Contents") or []))
+        if not resp.get("IsTruncated"):
+            break
+        token = resp.get("NextContinuationToken")
+    return keys
+
+
+def _prune_kb_bucket(s3, bucket: str, planned_keys: list[str]) -> dict[str, int]:
+    """Delete stale public/ and restricted/ objects and verify remote keys equal the plan."""
+    planned = set(planned_keys)
+    remote = set(_list_keys(s3, bucket, "public/")) | set(_list_keys(s3, bucket, "restricted/"))
+    stale = sorted(remote - planned)
+    deleted = 0
+    for i in range(0, len(stale), 1000):
+        chunk = stale[i:i + 1000]
+        resp = s3.delete_objects(Bucket=bucket, Delete={"Objects": [{"Key": k} for k in chunk], "Quiet": True})
+        deleted += len(resp.get("Deleted") or [])
+        if resp.get("Errors"):
+            raise RuntimeError(f"failed to delete {len(resp['Errors'])} stale KB objects")
+    remote_after = set(_list_keys(s3, bucket, "public/")) | set(_list_keys(s3, bucket, "restricted/"))
+    if remote_after != planned:
+        missing = sorted(planned - remote_after)
+        extra = sorted(remote_after - planned)
+        raise RuntimeError(f"KB bucket key set mismatch after upload/prune: missing={missing[:3]} extra={extra[:3]}")
+    return {"stale_deleted": deleted, "remote_objects": len(remote_after)}
+
+
 def _plan_kb_uploads(kb_dir: Path) -> list[tuple[str, Path]]:
     uploads: list[tuple[str, Path]] = []
     for prefix in ("public", "restricted"):
@@ -310,8 +345,12 @@ def main(argv: list[str] | None = None) -> int:
         for key, path in kb_uploads:
             result = _upload_if_changed(s3, outputs["KbBucketName"], key, path, snapshot_id=snapshot_id)
             counts[result] += 1
-        report["steps"]["kb_bucket"] = {"objects_planned": len(kb_uploads), **counts}
-        print(f"KB bucket: {counts['uploaded']} uploaded, {counts['skipped']} unchanged")
+        pruned = _prune_kb_bucket(s3, outputs["KbBucketName"], [k for k, _ in kb_uploads])
+        report["steps"]["kb_bucket"] = {"objects_planned": len(kb_uploads), **counts, **pruned}
+        print(
+            f"KB bucket: {counts['uploaded']} uploaded, {counts['skipped']} unchanged, "
+            f"{pruned['stale_deleted']} stale deleted, {pruned['remote_objects']} remote objects"
+        )
 
     report["completed_at"] = utc_now()
     PHASE1_ARTIFACTS.mkdir(parents=True, exist_ok=True)

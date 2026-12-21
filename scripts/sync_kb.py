@@ -205,6 +205,18 @@ def smoke_tests(runtime, kb_id: str) -> dict[str, Any]:
     }
 
 
+def expected_doc_counts() -> dict[str, int]:
+    p = PROJECT_ROOT / "data" / "kb" / "kb_docs_manifest.json"
+    if not p.exists():
+        raise FileNotFoundError(f"missing {p}; run build_kb_docs.py / publish first")
+    man = json.loads(p.read_text(encoding="utf-8"))
+    docs = man.get("documents", [])
+    return {
+        "public": sum(1 for d in docs if str(d.get("doc_id", "")).startswith("public/")),
+        "restricted": sum(1 for d in docs if str(d.get("doc_id", "")).startswith("restricted/")),
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Sync Managed KB data sources and run smoke retrieval")
     parser.add_argument("--apply", action="store_true", help="actually start ingestion and call Retrieve (default: dry run)")
@@ -239,9 +251,11 @@ def main(argv: list[str] | None = None) -> int:
     runtime = session.client("bedrock-agent-runtime", config=__import__("botocore.config", fromlist=["Config"]).Config(read_timeout=120, retries={"max_attempts": 3}))
 
     report: dict[str, Any] = {"started_at": utc_now(), "snapshot_id": str(cfg["snapshot_id"]), "data_sources": {}, "smoke": {}}
+    expected_counts = expected_doc_counts()
     ok = True
     for label, ds_id in data_sources.items():
-        ds_report: dict[str, Any] = {}
+        expected = expected_counts[label]
+        ds_report: dict[str, Any] = {"expected_documents": expected}
         if not args.skip_ingestion:
             print(f"Starting ingestion for {label} data source...")
             job = run_ingestion(
@@ -249,35 +263,56 @@ def main(argv: list[str] | None = None) -> int:
                 timeout=args.timeout, interval=args.poll_interval,
             )
             stats = job.get("statistics") or {}
+            failed_docs = int(stats.get("numberOfDocumentsFailed") or 0)
+            scanned = int(stats.get("numberOfDocumentsScanned") or 0)
             ds_report["ingestion_job"] = {
                 "status": job.get("status"),
                 "statistics": stats,
                 "failureReasons": job.get("failureReasons"),
                 "startedAt": job.get("startedAt"),
                 "updatedAt": job.get("updatedAt"),
+                "failed_documents": failed_docs,
+                "scanned_matches_expected": scanned == expected,
             }
             print(f"  {label}: {job.get('status')} stats={stats}")
-            if job.get("status") != "COMPLETE":
+            if job.get("status") != "COMPLETE" or failed_docs != 0 or scanned != expected:
                 ok = False
-                print(f"  {label}: failureReasons={job.get('failureReasons')}")
+                print(f"  {label}: FAILED check status/failed/scanned (expected scanned={expected}) failureReasons={job.get('failureReasons')}")
         docs = list_documents(bedrock_agent, kb_id, ds_id)
-        ds_report["documents"] = {"count": docs["count"], "statuses": docs["statuses"]}
+        count_matches = docs["count"] == expected
+        all_indexed = docs["count"] == expected and docs["statuses"] == {"INDEXED": expected}
+        ds_report["documents"] = {
+            "count": docs["count"],
+            "expected": expected,
+            "count_matches_expected": count_matches,
+            "all_indexed": all_indexed,
+            "statuses": docs["statuses"],
+        }
         (PHASE1_ARTIFACTS).mkdir(parents=True, exist_ok=True)
         write_json(PHASE1_ARTIFACTS / f"kb_documents_{label}.json", docs)
-        print(f"  {label}: listed documents={docs['count']} statuses={docs['statuses']}")
-        if any(st != "INDEXED" for st in docs["statuses"] if st not in ("INDEXED",)):
-            # Non-indexed statuses are suspicious; record but let smoke tests confirm.
-            print(f"  WARNING {label}: non-INDEXED document statuses present: {docs['statuses']}")
+        print(f"  {label}: listed documents={docs['count']} expected={expected} statuses={docs['statuses']}")
+        if not all_indexed:
+            ok = False
+            print(f"  {label}: FAILED document status/count check (expected {expected} INDEXED)")
         report["data_sources"][label] = ds_report
 
     smoke = smoke_tests(runtime, kb_id)
+    restricted_ready = bool(
+        report["data_sources"]["restricted"]["documents"].get("count_matches_expected")
+        and report["data_sources"]["restricted"]["documents"].get("all_indexed")
+    )
+    smoke["restricted_no_identity"]["restricted_corpus_verified"] = restricted_ready
     report["smoke"] = smoke
-    report["ok"] = bool(ok and smoke["public_query"]["ok"] and smoke["metadata_query"]["ok"] and smoke["restricted_no_identity"]["ok"])
+    report["ok"] = bool(
+        ok and smoke["public_query"]["ok"] and smoke["metadata_query"]["ok"]
+        and smoke["restricted_no_identity"]["ok"] and restricted_ready
+    )
     report["completed_at"] = utc_now()
     write_json(PHASE1_ARTIFACTS / "kb_sync.json", report)
     print(
         f"Smoke: public_ok={smoke['public_query']['ok']} metadata_ok={smoke['metadata_query']['ok']} "
-        f"restricted_hits_without_identity={smoke['restricted_no_identity']['restricted_hits']}"
+        f"restricted_hits_without_identity={smoke['restricted_no_identity']['restricted_hits']} "
+        f"restricted_corpus_verified={restricted_ready}"
     )
     print(f"Report: artifacts/phase1/kb_sync.json (ok={report['ok']})")
     return 0 if report["ok"] else 1

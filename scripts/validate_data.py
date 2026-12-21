@@ -40,6 +40,10 @@ CURATED_DIR = PROJECT_ROOT / "data" / "curated"
 KB_DIR = PROJECT_ROOT / "data" / "kb"
 
 ALLOWED_STATUSES = {"ANNOUNCED", "CLOSED", "TERMINATED", "COMPLETED", "ONGOING"}
+ALLOWED_CATEGORIES = {
+    "ACQUISITION", "INVESTMENT", "PARTNERSHIP", "INFRASTRUCTURE", "LEADERSHIP",
+    "CAPITAL_RETURN", "WORKFORCE", "REGULATORY", "FINANCING", "OTHER",
+}
 ALLOWED_SOURCE_TYPES = {"PRESS_RELEASE", "SEC_FILING", "EARNINGS_RELEASE"}
 EXPECTED_SEGMENTS = {"North America", "International", "AWS"}
 REQUIRED_META = ("doc_type", "company", "published_date", "source_url", "sensitivity")
@@ -271,6 +275,8 @@ def validate_all(
             bad_ev_dates.append(e["event_id"])
     checks.add("corporate_events.valid_dates_and_sk", "event_date is valid ISO and event_sk = <event_date>#<event_id>", not bad_ev_dates,
                f"violations={bad_ev_dates[:5]}")
+    bad_category = [e["event_id"] for e in events if e["event_category"] not in ALLOWED_CATEGORIES]
+    checks.add("corporate_events.category_enum", "event_category is in allowed enum", not bad_category, f"violations={bad_category[:5]}")
     bad_status = [e["event_id"] for e in events if e["status"] not in ALLOWED_STATUSES]
     checks.add("corporate_events.status_enum", "status is in allowed enum", not bad_status, f"violations={bad_status[:5]}")
     bad_src_type = [e["event_id"] for e in events if e["source_type"] not in ALLOWED_SOURCE_TYPES]
@@ -442,7 +448,7 @@ def validate_all(
         "reviewer_signoffs": {
             "segment_quarterly_verified_by": dict(Counter(r.get("verified_by") for r in sq)),
             "corporate_events_confidence": dict(Counter(e.get("confidence") for e in events)),
-            "note": "Automated cross-checks and agent review completed; requester sign-off is recommended before freezing the golden set for Phase 3.",
+            "note": "Segment rows carry automated cross-check + agent-review labels only; human reviewer initials/date sign-off is still pending and is required before freezing the golden set for Phase 3.",
         },
         "samples": {
             "financial_facts": [{k: str(v) for k, v in r.items()} for r in ff[:3]],

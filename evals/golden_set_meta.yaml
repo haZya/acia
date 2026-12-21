@@ -1,6 +1,6 @@
 golden_set_version: 0.1-draft
 status: draft_phase1
-generated_at: '2026-12-21T11:17:39Z'
+generated_at: '2026-12-21T12:56:20Z'
 snapshot_id: '2026-12-19'
 as_of: '2026-12-19'
 snapshot_manifest_hash: e8686dc5a505174804cd496cb9ef7d30707896c7b6524f7daf22c67b6e28cfd3
@@ -14,7 +14,7 @@ category_counts:
   segment_multi_hop: 6
   structured_financial: 6
   unstructured_narrative: 5
-golden_set_sha256: 89e8223968f793309ba2d22fc3a1b9a6821bcae41da618e7f772747d9b2a9a84
+golden_set_sha256: 5d6ea7c4f3dfc4fe11d9104d587a9b3df36e04ac08054493cac08caf73c4ce5d
 sql_files:
 - A1.sql
 - A2.sql
@@ -106,7 +106,7 @@ sql_verification:
     row_count: 4
   E3:
     ok: true
-    row_count: 5
+    row_count: 4
   E4:
     ok: true
     row_count: 34
@@ -134,3 +134,5 @@ notes:
 - is_annual_duration includes trailing-twelve-month 365-day facts from 10-Qs; FY queries should also filter form='10-K' and
   fiscal_period='FY'.
 - ACQUISITION has 4 rows in the events index (only four named transactions are documented in the snapshot).
+- Financing events (term loan, revolving credit, note redemption, delayed-draw term loan, convertible notes) use the FINANCING
+  category; the AWS $230M startup credits commitment uses OTHER. INVESTMENT contains only Anthropic and OpenAI investments.

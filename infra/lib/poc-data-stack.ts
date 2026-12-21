@@ -38,6 +38,11 @@ export class PocDataStack extends Stack {
 
     const account = this.account;
     const region = this.region;
+    // Two-phase fresh deploy: the restricted data source validates that the global ACL
+    // file already exists in S3 at creation time. scripts/up.py first deploys with
+    // ACIA_SKIP_KB_DATA_SOURCES=true, uploads restricted/global-acl.json, then deploys
+    // again without the flag to create both data sources. cdk synth defaults to full.
+    const skipKbDataSources = process.env.ACIA_SKIP_KB_DATA_SOURCES === 'true';
 
     // ------------------------------------------------------------------
     // S3: raw snapshot bucket (versioned) and KB input bucket
@@ -196,57 +201,61 @@ export class PocDataStack extends Stack {
       tags: { project, env: 'poc', phase },
     });
 
-    const publicDataSource = new bedrock.CfnDataSource(this, 'PublicDocsDataSource', {
-      knowledgeBaseId: kb.attrKnowledgeBaseId,
-      name: `${project}-public-docs`,
-      description: 'Public corpus: SEC filings, earnings releases, proxy, press releases and About Amazon News posts',
-      dataDeletionPolicy: 'DELETE',
-      dataSourceConfiguration: {
-        type: 'MANAGED_KNOWLEDGE_BASE_CONNECTOR',
-        managedKnowledgeBaseConnectorConfiguration: {
-          connectorParameters: {
-            type: 'S3',
-            version: '1',
-            connectionConfiguration: {
-              bucketName: kbBucket.bucketName,
-              bucketOwnerAccountId: account,
+    let publicDataSource: bedrock.CfnDataSource | undefined;
+    let restrictedDataSource: bedrock.CfnDataSource | undefined;
+    if (!skipKbDataSources) {
+      publicDataSource = new bedrock.CfnDataSource(this, 'PublicDocsDataSource', {
+        knowledgeBaseId: kb.attrKnowledgeBaseId,
+        name: `${project}-public-docs`,
+        description: 'Public corpus: SEC filings, earnings releases, proxy, press releases and About Amazon News posts',
+        dataDeletionPolicy: 'DELETE',
+        dataSourceConfiguration: {
+          type: 'MANAGED_KNOWLEDGE_BASE_CONNECTOR',
+          managedKnowledgeBaseConnectorConfiguration: {
+            connectorParameters: {
+              type: 'S3',
+              version: '1',
+              connectionConfiguration: {
+                bucketName: kbBucket.bucketName,
+                bucketOwnerAccountId: account,
+              },
+              // Phase 0 verified prefix-only filtering works; inclusionPatterns with a prefix scanned 0 docs.
+              filterConfiguration: { inclusionPrefixes: ['public/'] },
+              aclEnabled: false,
             },
-            // Phase 0 verified prefix-only filtering works; inclusionPatterns with a prefix scanned 0 docs.
-            filterConfiguration: { inclusionPrefixes: ['public/'] },
-            aclEnabled: false,
           },
         },
-      },
-    });
+      });
 
-    const restrictedDataSource = new bedrock.CfnDataSource(this, 'RestrictedDemoDataSource', {
-      knowledgeBaseId: kb.attrKnowledgeBaseId,
-      name: `${project}-restricted-demo`,
-      description: 'ACL-enabled data source containing only clearly labelled synthetic restricted notes',
-      dataDeletionPolicy: 'DELETE',
-      dataSourceConfiguration: {
-        type: 'MANAGED_KNOWLEDGE_BASE_CONNECTOR',
-        managedKnowledgeBaseConnectorConfiguration: {
-          connectorParameters: {
-            type: 'S3',
-            version: '1',
-            connectionConfiguration: {
-              bucketName: kbBucket.bucketName,
-              bucketOwnerAccountId: account,
-            },
-            filterConfiguration: { inclusionPrefixes: ['restricted/'] },
-            aclEnabled: true,
-            aclConfiguration: {
-              globalAccessControlListS3Uri: Fn.join('', [
-                's3://',
-                kbBucket.bucketName,
-                '/restricted/global-acl.json',
-              ]),
+      restrictedDataSource = new bedrock.CfnDataSource(this, 'RestrictedDemoDataSource', {
+        knowledgeBaseId: kb.attrKnowledgeBaseId,
+        name: `${project}-restricted-demo`,
+        description: 'ACL-enabled data source containing only clearly labelled synthetic restricted notes',
+        dataDeletionPolicy: 'DELETE',
+        dataSourceConfiguration: {
+          type: 'MANAGED_KNOWLEDGE_BASE_CONNECTOR',
+          managedKnowledgeBaseConnectorConfiguration: {
+            connectorParameters: {
+              type: 'S3',
+              version: '1',
+              connectionConfiguration: {
+                bucketName: kbBucket.bucketName,
+                bucketOwnerAccountId: account,
+              },
+              filterConfiguration: { inclusionPrefixes: ['restricted/'] },
+              aclEnabled: true,
+              aclConfiguration: {
+                globalAccessControlListS3Uri: Fn.join('', [
+                  's3://',
+                  kbBucket.bucketName,
+                  '/restricted/global-acl.json',
+                ]),
+              },
             },
           },
         },
-      },
-    });
+      });
+    }
 
     // ------------------------------------------------------------------
     // IAM: Context KB ingestion role (trusted by bedrock.amazonaws.com, scoped to KB ARN)
@@ -455,8 +464,10 @@ export class PocDataStack extends Stack {
     new CfnOutput(this, 'GlueConnectionArn', { value: glueConnectionArn });
     new CfnOutput(this, 'KnowledgeBaseId', { value: kb.attrKnowledgeBaseId });
     new CfnOutput(this, 'KnowledgeBaseArn', { value: kb.attrKnowledgeBaseArn });
-    new CfnOutput(this, 'PublicDataSourceId', { value: publicDataSource.attrDataSourceId });
-    new CfnOutput(this, 'RestrictedDataSourceId', { value: restrictedDataSource.attrDataSourceId });
+    if (publicDataSource && restrictedDataSource) {
+      new CfnOutput(this, 'PublicDataSourceId', { value: publicDataSource.attrDataSourceId });
+      new CfnOutput(this, 'RestrictedDataSourceId', { value: restrictedDataSource.attrDataSourceId });
+    }
     new CfnOutput(this, 'KbRoleArn', { value: kbRole.roleArn });
     new CfnOutput(this, 'ContextKbIngestRoleArn', { value: contextKbIngestRole.roleArn });
     new CfnOutput(this, 'ContextGlueIngestRoleArn', { value: contextGlueIngestRole.roleArn });

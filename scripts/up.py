@@ -17,14 +17,28 @@ import time
 from pathlib import Path
 from typing import Any
 
-from aws_state import STACK_NAME, STACK_OUTPUTS_PATH, fetch_and_save_stack_outputs, require_outputs
-from common import PROJECT_ROOT, load_config, make_boto3_session, resolve_aws_profile, utc_now, write_json
+from aws_state import STACK_NAME, STACK_OUTPUTS_PATH, fetch_and_save_stack_outputs, load_stack_outputs, require_outputs
+from build_kb_docs import KB_DIR, build_kb_docs
+from common import (
+    PROJECT_ROOT,
+    load_acl_roles,
+    load_config,
+    make_boto3_session,
+    redact_aws_text,
+    resolve_aws_profile,
+    sha256_file,
+    utc_now,
+    write_json,
+)
+from manifest import load_manifest
+from plan_snapshot import PLAN_PATH
 
 PHASE1_ARTIFACTS = PROJECT_ROOT / "artifacts" / "phase1"
 INFRA_DIR = PROJECT_ROOT / "infra"
+CDK_STACK_ID = "PocDataStack"
 
 
-def _cdk_env(region: str, profile: str | None) -> dict[str, str]:
+def _cdk_env(region: str, profile: str | None, *, skip_kb_data_sources: bool = False) -> dict[str, str]:
     env = os.environ.copy()
     if profile:
         env["AWS_PROFILE"] = profile
@@ -33,10 +47,14 @@ def _cdk_env(region: str, profile: str | None) -> dict[str, str]:
     env["CDK_DEFAULT_REGION"] = region
     env["ACIA_PHASE"] = "1"
     env.pop("CDK_DEFAULT_ACCOUNT", None)
+    if skip_kb_data_sources:
+        env["ACIA_SKIP_KB_DATA_SOURCES"] = "true"
+    else:
+        env.pop("ACIA_SKIP_KB_DATA_SOURCES", None)
     return env
 
 
-def run_cdk(action: str, region: str, profile: str | None) -> None:
+def run_cdk(action: str, region: str, profile: str | None, *, skip_kb_data_sources: bool = False) -> None:
     cdk_bin = INFRA_DIR / "node_modules" / "aws-cdk" / "bin" / "cdk"
     node = shutil.which("node")
     if not node:
@@ -44,23 +62,67 @@ def run_cdk(action: str, region: str, profile: str | None) -> None:
     if not cdk_bin.exists():
         raise RuntimeError(f"CDK CLI not found at {cdk_bin}; run `npm ci` in acia/infra")
     if action == "deploy":
-        cmd = [node, str(cdk_bin), "deploy", STACK_NAME, "--require-approval", "never", "--output", "cdk.out"]
+        cmd = [node, str(cdk_bin), "deploy", CDK_STACK_ID, "--require-approval", "never", "--output", "cdk.out"]
     elif action == "destroy":
-        cmd = [node, str(cdk_bin), "destroy", STACK_NAME, "--force", "--output", "cdk.out"]
+        cmd = [node, str(cdk_bin), "destroy", CDK_STACK_ID, "--force", "--output", "cdk.out"]
     else:
         raise ValueError(action)
     print(f"Running CDK {action} for {STACK_NAME}...")
-    proc = subprocess.run(cmd, cwd=str(INFRA_DIR), env=_cdk_env(region, profile), capture_output=True, text=True)
-    tail = "\n".join((proc.stdout + "\n" + proc.stderr).splitlines()[-25:])
+    proc = subprocess.run(
+        cmd, cwd=str(INFRA_DIR), env=_cdk_env(region, profile, skip_kb_data_sources=skip_kb_data_sources),
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+    )
+    combined = (proc.stdout or "") + "\n" + (proc.stderr or "")
+    tail = "\n".join(combined.splitlines()[-25:])
     if proc.returncode != 0:
-        print(tail)
+        print(redact_aws_text(tail))
         raise RuntimeError(f"cdk {action} failed with exit code {proc.returncode}")
     print(f"CDK {action} completed.")
-    # Print a short tail without identifiers/ARNs (CDK output includes outputs with account IDs; keep it minimal).
-    for line in tail.splitlines():
-        if line.strip().startswith(("✅", "Outputs:", "Stack ARN")) or "deploy" in line.lower() and "finished" in line.lower():
-            continue
-    return None
+
+
+def stack_status(session) -> str | None:
+    cfn = session.client("cloudformation")
+    try:
+        stacks = cfn.describe_stacks(StackName=STACK_NAME).get("Stacks", [])
+        return stacks[0].get("StackStatus") if stacks else None
+    except Exception as exc:  # noqa: BLE001
+        code = getattr(exc, "response", {}).get("Error", {}).get("Code", "")
+        if code == "ValidationError" or "does not exist" in str(exc):
+            return None
+        raise
+
+
+def wait_for_stable_stack(session, timeout: int = 1200, interval: int = 15) -> str | None:
+    deadline = time.monotonic() + timeout
+    while True:
+        status = stack_status(session)
+        if status is None or not status.endswith("_IN_PROGRESS"):
+            return status
+        if time.monotonic() >= deadline:
+            raise TimeoutError(f"stack {STACK_NAME} still {status} after {timeout}s")
+        time.sleep(interval)
+
+
+def upload_global_acl(cfg: dict, outputs: dict[str, str], region: str, profile: str | None) -> None:
+    """Generate KB docs/ACL with the real bucket and upload global-acl.json before data-source creation."""
+    snapshot_id = str(cfg["snapshot_id"])
+    manifest = load_manifest(snapshot_id)
+    if not manifest:
+        raise RuntimeError("missing snapshot manifest; run `make snapshot` first")
+    plan = json.loads(Path(PLAN_PATH).read_text(encoding="utf-8"))
+    roles = load_acl_roles()
+    build_kb_docs(cfg, manifest, plan, roles, kb_bucket=outputs["KbBucketName"], out_dir=KB_DIR)
+    acl_path = KB_DIR / "restricted" / "global-acl.json"
+    digest = sha256_file(acl_path)
+    s3 = make_boto3_session(region, profile).client("s3")
+    s3.put_object(
+        Bucket=outputs["KbBucketName"],
+        Key="restricted/global-acl.json",
+        Body=acl_path.read_bytes(),
+        ContentType="application/json",
+        Metadata={"sha256": digest, "snapshot-id": snapshot_id},
+    )
+    print("Uploaded restricted/global-acl.json for KB data-source validation (emails not printed).")
 
 
 def _import_script(name: str):
@@ -83,7 +145,8 @@ def main(argv: list[str] | None = None) -> int:
     cfg = load_config("sources")
     if not args.apply:
         print("DRY RUN: Phase 1 up sequence (no AWS calls):")
-        print(f"  1. cdk deploy {STACK_NAME} (S3 buckets, S3 Tables bucket+namespace, DynamoDB, Glue DB+connection, Managed KB+2 data sources, IAM roles)")
+        print(f"  1. fresh stack: cdk deploy {STACK_NAME} base resources -> upload restricted/global-acl.json -> deploy Managed KB data sources")
+        print("     existing stack: cdk deploy updates in place")
         print("  2. export stack outputs -> artifacts/stack-outputs.json")
         print("  3. publish_snapshot.py --apply (raw/curated/KB S3 uploads, Iceberg tables, DynamoDB events)")
         print("  4. sync_kb.py --apply (ingestion jobs for both data sources + Retrieve smoke tests)")
@@ -99,14 +162,36 @@ def main(argv: list[str] | None = None) -> int:
     report: dict[str, Any] = {"started_at": utc_now(), "region": args.region, "steps": {}}
 
     if not args.skip_deploy:
-        run_cdk("deploy", args.region, resolved_profile)
-        report["steps"]["cdk_deploy"] = "ok"
+        session = make_boto3_session(args.region, args.profile)
+        status = wait_for_stable_stack(session)
+        if status in ("ROLLBACK_COMPLETE", "CREATE_FAILED", "DELETE_FAILED"):
+            raise RuntimeError(f"stack {STACK_NAME} is in {status}; run teardown/destroy before rebuilding")
+        if status is None:
+            # Fresh stack: the restricted KB data source validates that global-acl.json exists at creation.
+            print("Fresh stack: phase 1 deploy (base resources without KB data sources)...")
+            run_cdk("deploy", args.region, resolved_profile, skip_kb_data_sources=True)
+            pre_outputs = fetch_and_save_stack_outputs(session, STACK_NAME)
+            if not pre_outputs.get("KbBucketName"):
+                raise RuntimeError("pre-deploy stack outputs missing KbBucketName")
+            upload_global_acl(cfg, pre_outputs, args.region, args.profile)
+            print("Fresh stack: phase 2 deploy (Managed KB data sources)...")
+            run_cdk("deploy", args.region, resolved_profile, skip_kb_data_sources=False)
+            report["steps"]["cdk_deploy"] = "two-phase ok"
+        else:
+            # Always use live stack outputs (never a possibly stale local file).
+            existing = fetch_and_save_stack_outputs(session, STACK_NAME)
+            if not existing.get("PublicDataSourceId"):
+                if not existing.get("KbBucketName"):
+                    raise RuntimeError("existing stack outputs missing KbBucketName")
+                upload_global_acl(cfg, existing, args.region, args.profile)
+            run_cdk("deploy", args.region, resolved_profile, skip_kb_data_sources=False)
+            report["steps"]["cdk_deploy"] = "ok"
 
     session = make_boto3_session(args.region, args.profile)
     outputs = fetch_and_save_stack_outputs(session, STACK_NAME)
     require_outputs(outputs)
     report["steps"]["stack_outputs"] = "exported"
-    print(f"Stack outputs exported to artifacts/stack-outputs.json (stack status {report.get('stack_status', 'ok')}).")
+    print("Stack outputs exported to artifacts/stack-outputs.json.")
 
     publish = _import_script("publish_snapshot")
     sync_kb = _import_script("sync_kb")

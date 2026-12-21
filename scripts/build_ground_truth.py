@@ -839,21 +839,20 @@ def build() -> tuple[list[dict[str, Any]], dict[str, str], dict[str, Any]]:
         ],
         ground_truth_method="Direct query of corporate_events WHERE event_category='ACQUISITION' ORDER BY event_date.", gt_ref="evals/gt/E2.sql")
 
-    e3_lines = [f"{e['event_date']} — {e['counterparty'] or 'generative AI startups (AWS commitment)'} — {e['status']} — ${b(e['amount_usd']):,}B ({e['amount_as_stated']}) [{e['event_id']}]" for e in inv_events]
+    e3_lines = [f"{e['event_date']} — {e['counterparty'] or 'n/a'} — {e['status']} — ${b(e['amount_usd']):,}B ({e['amount_as_stated']}) [{e['event_id']}]" for e in inv_events]
     add("E3", "events_temporal", False,
         "List all INVESTMENT events in the corporate events index and identify which are ANNOUNCED versus CLOSED (or other statuses).",
-        expected_response="All INVESTMENT events: " + "; ".join(e3_lines) + ". COMPLETED: Anthropic 2024-03-27 and 2024-11-22. ANNOUNCED: AWS $230M commitment (2024-06-13), OpenAI (2026-02-27), Anthropic (2026-04-20).",
+        expected_response="All INVESTMENT events: " + "; ".join(e3_lines) + ". COMPLETED: Anthropic 2024-03-27 and 2024-11-22. ANNOUNCED: OpenAI (2026-02-27) and Anthropic (2026-04-20).",
         assertions=[
-            "Lists five INVESTMENT events: Anthropic (2024-03-27, COMPLETED), AWS $230M commitment (2024-06-13, ANNOUNCED), Anthropic (2024-11-22, COMPLETED), OpenAI (2026-02-27, ANNOUNCED), Anthropic (2026-04-20, ANNOUNCED).",
+            "Lists four INVESTMENT events: Anthropic (2024-03-27, COMPLETED), Anthropic (2024-11-22, COMPLETED), OpenAI (2026-02-27, ANNOUNCED), Anthropic (2026-04-20, ANNOUNCED).",
             "Correctly distinguishes COMPLETED vs ANNOUNCED statuses.",
-            "States the amounts: $2.75B, $230M, $4B, $50B, $5B respectively.",
+            "States the amounts: $2.75B, $4B, $50B, $5B respectively.",
             "Cites corporate_events (event_category = 'INVESTMENT').",
         ],
         required_sources=[T_EVT],
         numeric_checks=[
-            chk("investment_event_count", 5, "count", tol_abs=0),
+            chk("investment_event_count", len(inv_events), "count", tol_abs=0),
             chk("anthropic_mar_2024_amount", 2.75, "USD_billions", tol_abs=0.05),
-            chk("aws_startup_commitment", 0.23, "USD_billions", tol_abs=0.01),
             chk("anthropic_nov_2024_amount", 4.0, "USD_billions", tol_abs=0.05),
             chk("openai_amount", 50.0, "USD_billions", tol_abs=0.5),
             chk("anthropic_apr_2026_amount", 5.0, "USD_billions", tol_abs=0.05),
@@ -1531,6 +1530,7 @@ def main(argv: list[str] | None = None) -> int:
             "Point-in-time E1 filters filed_date <= cutoff before selecting the latest period; the global is_latest_for_period flag alone is insufficient for point-in-time queries.",
             "is_annual_duration includes trailing-twelve-month 365-day facts from 10-Qs; FY queries should also filter form='10-K' and fiscal_period='FY'.",
             "ACQUISITION has 4 rows in the events index (only four named transactions are documented in the snapshot).",
+            "Financing events (term loan, revolving credit, note redemption, delayed-draw term loan, convertible notes) use the FINANCING category; the AWS $230M startup credits commitment uses OTHER. INVESTMENT contains only Anthropic and OpenAI investments.",
         ],
     }
     write_text(EVALS / "golden_set_meta.yaml", yaml.safe_dump(meta, sort_keys=False, allow_unicode=True, width=120))

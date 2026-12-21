@@ -23,10 +23,11 @@ from pathlib import Path
 from typing import Any
 
 from aws_state import STACK_NAME, fetch_and_save_stack_outputs
-from common import PROJECT_ROOT, make_boto3_session, resolve_aws_profile, utc_now, write_json
+from common import PROJECT_ROOT, make_boto3_session, redact_aws_text, resolve_aws_profile, utc_now, write_json
 
 PHASE1_ARTIFACTS = PROJECT_ROOT / "artifacts" / "phase1"
 INFRA_DIR = PROJECT_ROOT / "infra"
+CDK_STACK_ID = "PocDataStack"
 
 
 def _cdk_env(region: str, profile: str | None) -> dict[str, str]:
@@ -38,6 +39,7 @@ def _cdk_env(region: str, profile: str | None) -> dict[str, str]:
     env["CDK_DEFAULT_REGION"] = region
     env["ACIA_PHASE"] = "1"
     env.pop("CDK_DEFAULT_ACCOUNT", None)
+    env.pop("ACIA_SKIP_KB_DATA_SOURCES", None)
     return env
 
 
@@ -48,11 +50,14 @@ def run_cdk_destroy(region: str, profile: str | None) -> None:
         raise RuntimeError("node executable not found in PATH")
     if not cdk_bin.exists():
         raise RuntimeError(f"CDK CLI not found at {cdk_bin}; run `npm ci` in acia/infra")
-    cmd = [node, str(cdk_bin), "destroy", STACK_NAME, "--force", "--output", "cdk.out"]
+    cmd = [node, str(cdk_bin), "destroy", CDK_STACK_ID, "--force", "--output", "cdk.out"]
     print(f"Running CDK destroy for {STACK_NAME}...")
-    proc = subprocess.run(cmd, cwd=str(INFRA_DIR), env=_cdk_env(region, profile), capture_output=True, text=True)
+    proc = subprocess.run(
+        cmd, cwd=str(INFRA_DIR), env=_cdk_env(region, profile), capture_output=True, text=True,
+        encoding="utf-8", errors="replace",
+    )
     if proc.returncode != 0:
-        print("\n".join((proc.stdout + "\n" + proc.stderr).splitlines()[-25:]))
+        print(redact_aws_text("\n".join(((proc.stdout or "") + "\n" + (proc.stderr or "")).splitlines()[-25:])))
         raise RuntimeError(f"cdk destroy failed with exit code {proc.returncode}")
     print("CDK destroy command completed.")
 
@@ -136,25 +141,61 @@ def wait_stack_deleted(cfn, stack_name: str, timeout: int = 1200, interval: int 
 
 def verify_clean(session, region: str) -> dict[str, Any]:
     prefix = "corp-intel-poc-"
+    errors: dict[str, str] = {}
+
+    def safe(label: str, fn, default):
+        try:
+            return fn()
+        except Exception as exc:  # noqa: BLE001
+            code = getattr(exc, "response", {}).get("Error", {}).get("Code", type(exc).__name__)
+            errors[label] = str(code)
+            return default
+
     s3 = session.client("s3")
-    buckets = [b["Name"] for b in s3.list_buckets().get("Buckets", []) if b["Name"].startswith(prefix)]
+    buckets = safe("s3", lambda: [b["Name"] for b in s3.list_buckets().get("Buckets", []) if b["Name"].startswith(prefix)], [])
     s3t = session.client("s3tables")
-    table_buckets = [b.get("name") for b in s3t.list_table_buckets().get("tableBuckets", []) if str(b.get("name", "")).startswith(prefix)]
+    table_buckets = safe("s3tables", lambda: [b.get("name") for b in s3t.list_table_buckets().get("tableBuckets", []) if str(b.get("name", "")).startswith(prefix)], [])
     ddb = session.client("dynamodb")
-    tables = [t for t in ddb.list_tables().get("TableNames", []) if t.startswith(prefix)]
+    tables = safe("dynamodb", lambda: [t for t in ddb.list_tables().get("TableNames", []) if t.startswith(prefix)], [])
     glue = session.client("glue")
-    connections = [c["Name"] for c in glue.get_connections().get("ConnectionList", []) if c["Name"].startswith(prefix)]
+    connections = safe("glue", lambda: [c["Name"] for c in glue.get_connections().get("ConnectionList", []) if c["Name"].startswith(prefix)], [])
+    glue_databases = safe("glue", lambda: [d["Name"] for d in glue.get_databases().get("DatabaseList", []) if d["Name"] in ("corp_intel", f"{prefix}corp-intel-poc")], [])
     iam = session.client("iam")
-    roles = [r["RoleName"] for r in iam.list_roles().get("Roles", []) if r["RoleName"].startswith(prefix)]
-    kbs = [k for k in session.client("bedrock-agent").list_knowledge_bases(maxResults=20).get("knowledgeBaseSummaries", []) if str(k.get("name", "")).startswith(prefix)]
+    roles: list[str] = []
+
+    def _roles() -> list[str]:
+        out: list[str] = []
+        for page in iam.get_paginator("list_roles").paginate():
+            out.extend(r["RoleName"] for r in page.get("Roles", []) if r["RoleName"].startswith(prefix))
+        return out
+
+    roles = safe("iam", _roles, [])
+
+    def _kbs() -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        token = None
+        while True:
+            kw: dict[str, Any] = {"maxResults": 20}
+            if token:
+                kw["nextToken"] = token
+            resp = session.client("bedrock-agent").list_knowledge_bases(**kw)
+            out.extend(k for k in resp.get("knowledgeBaseSummaries", []) if str(k.get("name", "")).startswith(prefix))
+            token = resp.get("nextToken")
+            if not token:
+                break
+        return out
+
+    kbs = safe("bedrock-agent", _kbs, [])
     return {
         "s3_buckets": buckets,
         "s3tables_buckets": table_buckets,
         "dynamodb_tables": tables,
         "glue_connections": connections,
+        "glue_databases": glue_databases,
         "iam_roles": roles,
         "knowledge_bases": [k.get("name") for k in kbs],
-        "clean": not any([buckets, table_buckets, tables, connections, roles, kbs]),
+        "verification_errors": errors,
+        "clean": not any([buckets, table_buckets, tables, connections, glue_databases, roles, kbs]),
     }
 
 
@@ -167,9 +208,9 @@ def apply_tracing_post_state(region: str, profile: str | None) -> dict[str, Any]
     script = PROJECT_ROOT / "scripts" / "toggle_tracing.py"
     proc = subprocess.run(
         [sys.executable, str(script), "off", "--apply", "--region", region],
-        cwd=str(PROJECT_ROOT), env=env, capture_output=True, text=True,
+        cwd=str(PROJECT_ROOT), env=env, capture_output=True, text=True, encoding="utf-8", errors="replace",
     )
-    return {"exit_code": proc.returncode, "output": (proc.stdout + proc.stderr).strip()[-800:]}
+    return {"exit_code": proc.returncode, "output": ((proc.stdout or "") + (proc.stderr or "")).strip()[-800:]}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -216,12 +257,6 @@ def main(argv: list[str] | None = None) -> int:
         else:
             raise
 
-    if not outputs and (PROJECT_ROOT / "artifacts" / "stack-outputs.json").exists():
-        try:
-            outputs = json.loads((PROJECT_ROOT / "artifacts" / "stack-outputs.json").read_text(encoding="utf-8")).get("outputs", {})
-        except Exception:  # noqa: BLE001
-            outputs = {}
-
     s3 = session.client("s3")
     for key in ("RawBucketName", "KbBucketName"):
         bucket = outputs.get(key)
@@ -245,6 +280,15 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Deleted {n} Iceberg tables from S3 Tables namespace corp_intel")
 
     if stack_exists:
+        # Wait for any in-progress rollback/update before destroying.
+        wait_deadline = time.monotonic() + 1200
+        while True:
+            st = cfn.describe_stacks(StackName=STACK_NAME)["Stacks"][0].get("StackStatus", "")
+            if not st.endswith("_IN_PROGRESS"):
+                break
+            if time.monotonic() >= wait_deadline:
+                raise TimeoutError(f"stack still {st} before destroy")
+            time.sleep(10)
         run_cdk_destroy(args.region, resolved_profile)
         status = wait_stack_deleted(cfn, STACK_NAME)
         report["steps"]["cdk_destroy"] = status
@@ -262,7 +306,9 @@ def main(argv: list[str] | None = None) -> int:
             break
         time.sleep(10)
     report["verification"] = clean_info
-    print(f"Verification clean={clean_info.get('clean')} {({k: v for k, v in clean_info.items() if k != 'clean' and v})}")
+    if clean_info.get("verification_errors"):
+        print(f"Verification API limitations (relied on CloudFormation DELETE_COMPLETE): {clean_info['verification_errors']}")
+    print(f"Verification clean={clean_info.get('clean')} {({k: v for k, v in clean_info.items() if k not in ('clean', 'verification_errors') and v})}")
 
     tracing = apply_tracing_post_state(args.region, resolved_profile)
     report["steps"]["tracing_post_state"] = tracing

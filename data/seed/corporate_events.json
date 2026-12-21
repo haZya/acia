@@ -63,7 +63,7 @@
   },
   {
     "event_id": "EV-2023-003",
-    "event_category": "CAPITAL_RETURN",
+    "event_category": "FINANCING",
     "event_sk": "2023-01-03#EV-2023-003",
     "title": "Amazon enters into $8.0 billion term loan agreement",
     "event_date": "2023-01-03",
@@ -163,7 +163,7 @@
   },
   {
     "event_id": "EV-2023-004",
-    "event_category": "CAPITAL_RETURN",
+    "event_category": "FINANCING",
     "event_sk": "2023-11-01#EV-2023-004",
     "title": "Amazon enters into $15.0 billion and $5.0 billion revolving credit agreements",
     "event_date": "2023-11-01",
@@ -345,7 +345,7 @@
   },
   {
     "event_id": "EV-2024-002",
-    "event_category": "INVESTMENT",
+    "event_category": "OTHER",
     "event_sk": "2024-06-13#EV-2024-002",
     "title": "AWS announces $230 million commitment for generative AI startups",
     "event_date": "2024-06-13",
@@ -361,7 +361,7 @@
     "source_doc_id": "public/press/2024/2024-06-13_aws-announces-230-million-commitment-for-generative-ai-startups.md",
     "related_categories": null,
     "confidence": "VERIFIED",
-    "notes": "Program commitment; not an equity stake in a single counterparty."
+    "notes": "Program commitment; not an equity stake in a single counterparty (categorized OTHER, not INVESTMENT)."
   },
   {
     "event_id": "EV-2024-006",
@@ -627,7 +627,7 @@
   },
   {
     "event_id": "EV-2025-011",
-    "event_category": "CAPITAL_RETURN",
+    "event_category": "FINANCING",
     "event_sk": "2025-08-06#EV-2025-011",
     "title": "Amazon announces redemption of 5.200% notes due December 3, 2025",
     "event_date": "2025-08-06",
@@ -994,7 +994,7 @@
   },
   {
     "event_id": "EV-2026-017",
-    "event_category": "CAPITAL_RETURN",
+    "event_category": "FINANCING",
     "event_sk": "2026-06-08#EV-2026-017",
     "title": "Amazon enters into $17.5 billion delayed draw term loan facility",
     "event_date": "2026-06-08",
@@ -1156,7 +1156,7 @@
   },
   {
     "event_id": "EV-2026-018",
-    "event_category": "CAPITAL_RETURN",
+    "event_category": "FINANCING",
     "event_sk": "2026-12-01#EV-2026-018",
     "title": "Amazon completes $13 billion 0.75% convertible senior notes offering",
     "event_date": "2026-12-01",

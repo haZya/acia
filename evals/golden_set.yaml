@@ -1239,25 +1239,24 @@
   snapshot_id: '2026-12-19'
   acl_identity: public
   expected_response: 'All INVESTMENT events: 2024-03-27 — Anthropic, PBC — COMPLETED — $2.750B (additional $2.75 billion investment,
-    bringing total investment in Anthropic to $4 billion) [EV-2024-001]; 2024-06-13 — generative AI startups (AWS commitment)
-    — ANNOUNCED — $0.230B ($230 million commitment) [EV-2024-002]; 2024-11-22 — Anthropic, PBC — COMPLETED — $4.000B (additional
-    $4 billion investment (bringing total investment to $8 billion)) [EV-2024-003]; 2026-02-27 — OpenAI Group PBC — ANNOUNCED
-    — $50.000B ($50 billion investment (initial $15 billion plus another $35 billion upon conditions)) [EV-2026-002]; 2026-04-20
-    — Anthropic, PBC — ANNOUNCED — $5.000B ($5 billion investment today and up to an additional $20 billion in the future)
-    [EV-2026-003]. COMPLETED: Anthropic 2024-03-27 and 2024-11-22. ANNOUNCED: AWS $230M commitment (2024-06-13), OpenAI (2026-02-27),
-    Anthropic (2026-04-20).'
+    bringing total investment in Anthropic to $4 billion) [EV-2024-001]; 2024-11-22 — Anthropic, PBC — COMPLETED — $4.000B
+    (additional $4 billion investment (bringing total investment to $8 billion)) [EV-2024-003]; 2026-02-27 — OpenAI Group
+    PBC — ANNOUNCED — $50.000B ($50 billion investment (initial $15 billion plus another $35 billion upon conditions)) [EV-2026-002];
+    2026-04-20 — Anthropic, PBC — ANNOUNCED — $5.000B ($5 billion investment today and up to an additional $20 billion in
+    the future) [EV-2026-003]. COMPLETED: Anthropic 2024-03-27 and 2024-11-22. ANNOUNCED: OpenAI (2026-02-27) and Anthropic
+    (2026-04-20).'
   assertions:
-  - 'Lists five INVESTMENT events: Anthropic (2024-03-27, COMPLETED), AWS $230M commitment (2024-06-13, ANNOUNCED), Anthropic
-    (2024-11-22, COMPLETED), OpenAI (2026-02-27, ANNOUNCED), Anthropic (2026-04-20, ANNOUNCED).'
+  - 'Lists four INVESTMENT events: Anthropic (2024-03-27, COMPLETED), Anthropic (2024-11-22, COMPLETED), OpenAI (2026-02-27,
+    ANNOUNCED), Anthropic (2026-04-20, ANNOUNCED).'
   - Correctly distinguishes COMPLETED vs ANNOUNCED statuses.
-  - 'States the amounts: $2.75B, $230M, $4B, $50B, $5B respectively.'
+  - 'States the amounts: $2.75B, $4B, $50B, $5B respectively.'
   - Cites corporate_events (event_category = 'INVESTMENT').
   required_sources:
   - table:corp_intel.corporate_events
   forbidden_claims: []
   numeric_checks:
   - name: investment_event_count
-    value: 5
+    value: 4
     unit: count
     tolerance_abs: 0
     tolerance_rel: 0.005
@@ -1265,11 +1264,6 @@
     value: 2.75
     unit: USD_billions
     tolerance_abs: 0.05
-    tolerance_rel: 0.005
-  - name: aws_startup_commitment
-    value: 0.23
-    unit: USD_billions
-    tolerance_abs: 0.01
     tolerance_rel: 0.005
   - name: anthropic_nov_2024_amount
     value: 4.0
@@ -1304,7 +1298,7 @@
   acl_identity: public
   expected_response: 'All 34 corporate events dated 2025-01-01 through the 2026-12-19 snapshot date have a supporting snapshot
     document in the knowledge base (each has a source_url in the snapshot manifest and a source_doc_id in the generated KB
-    docs); none lack a supporting source. Breakdown by category: ACQUISITION 1, CAPITAL_RETURN 3, INFRASTRUCTURE 11, INVESTMENT
+    docs); none lack a supporting source. Breakdown by category: ACQUISITION 1, FINANCING 3, INFRASTRUCTURE 11, INVESTMENT
     2, LEADERSHIP 3, PARTNERSHIP 9, REGULATORY 2, WORKFORCE 3. Example mappings: Globalstar acquisition (2026-04-14) → Q3
     2026 Form 10-Q; OpenAI investment (2026-02-27) → About Amazon News post and Form 8-K; 2025-10-28 workforce reduction →
     About Amazon News post; 2026-09-16 pay increase → Press Center release.'
