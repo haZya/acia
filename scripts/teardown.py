@@ -76,9 +76,10 @@ def empty_bucket(s3, bucket: str) -> int:
         for i in range(0, len(objects), 1000):
             chunk = objects[i:i + 1000]
             r = s3.delete_objects(Bucket=bucket, Delete={"Objects": chunk, "Quiet": True})
-            deleted += len(r.get("Deleted", []) or [])
             if r.get("Errors"):
                 raise RuntimeError(f"failed to delete {len(r['Errors'])} objects from bucket")
+            # Quiet mode omits successful deletions from the response; count the chunk we sent.
+            deleted += len(chunk)
         if not resp.get("IsTruncated"):
             # loop again to catch any newly listed versions/markers
             continue

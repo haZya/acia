@@ -154,9 +154,10 @@ def _prune_kb_bucket(s3, bucket: str, planned_keys: list[str]) -> dict[str, int]
     for i in range(0, len(stale), 1000):
         chunk = stale[i:i + 1000]
         resp = s3.delete_objects(Bucket=bucket, Delete={"Objects": [{"Key": k} for k in chunk], "Quiet": True})
-        deleted += len(resp.get("Deleted") or [])
         if resp.get("Errors"):
             raise RuntimeError(f"failed to delete {len(resp['Errors'])} stale KB objects")
+        # Quiet mode omits successful deletions from the response; count the chunk we sent.
+        deleted += len(chunk)
     remote_after = set(_list_keys(s3, bucket, "public/")) | set(_list_keys(s3, bucket, "restricted/"))
     if remote_after != planned:
         missing = sorted(planned - remote_after)
