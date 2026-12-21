@@ -41,6 +41,9 @@ export class PocDataStack extends Stack {
 
     // ------------------------------------------------------------------
     // S3: raw snapshot bucket (versioned) and KB input bucket
+    // autoDeleteObjects is intentionally false: scripts/teardown.py explicitly empties
+    // both buckets (all versions/delete markers) before `cdk destroy`, avoiding an extra
+    // custom-resource Lambda/IAM role. Direct `cdk destroy` on a non-empty bucket fails.
     // ------------------------------------------------------------------
     const rawBucket = new s3.Bucket(this, 'RawSnapshotBucket', {
       bucketName: `${project}-raw-${account}-${region}`,
@@ -97,13 +100,13 @@ export class PocDataStack extends Stack {
     ]);
 
     // ------------------------------------------------------------------
-    // DynamoDB: corporate_events (PK event_category, SK event_sk)
+    // DynamoDB: corporate_events (PK event_category, SK event_sk), TableV2 L2
     // ------------------------------------------------------------------
-    const eventsTable = new dynamodb.Table(this, 'CorporateEventsTable', {
+    const eventsTable = new dynamodb.TableV2(this, 'CorporateEventsTable', {
       tableName: `${project}-corporate-events`,
       partitionKey: { name: 'event_category', type: dynamodb.AttributeType.STRING },
       sortKey: { name: 'event_sk', type: dynamodb.AttributeType.STRING },
-      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      billing: dynamodb.Billing.onDemand(),
       deletionProtection: false,
       pointInTimeRecoverySpecification: { pointInTimeRecoveryEnabled: false },
       removalPolicy: RemovalPolicy.DESTROY,
