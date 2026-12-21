@@ -16,7 +16,7 @@ sec:
   archives_base: "https://www.sec.gov/Archives/edgar/data/1018724"
   contact_email_env: "ACIA_SEC_CONTACT_EMAIL"
   # Placeholder only; fetch scripts refuse to run SEC requests without a real
-  # contact email supplied via the environment.
+  # contact email supplied via the environment or gitignored config/local/.
   user_agent_template: "ACIA-PoC-Research <ACIA_SEC_CONTACT_EMAIL>"
   max_requests_per_second: 8   # SEC fair-access cap is 10 req/s total
   retry_attempts: 3
@@ -33,6 +33,28 @@ sec:
       latest_count: 1
   filings_index_forms: ["10-K", "10-Q", "8-K", "DEF 14A"]
   filings_index_since: "2023-01-01"
+  # Curated non-earnings 8-K primary documents needed for events/CQs (leadership,
+  # investments, acquisitions, financing). Latest 8-K earnings exhibits are selected
+  # automatically from submissions by Item 2.02 + Ex. 99.1.
+  extra_curated_8k:
+    - accession: "0001018724-23-000014"
+      reason: "leadership: Brad D. Smith elected director (Item 5.02)"
+    - accession: "0001104659-24-061143"
+      reason: "leadership: AWS CEO Adam Selipsky resignation (Item 5.02)"
+    - accession: "0001018724-26-000036"
+      reason: "leadership: Kevin R. Mandia elected director (Item 5.02)"
+    - accession: "0001104659-26-021050"
+      reason: "investment: OpenAI Series C equity commitment (Items 1.01, 7.01, 8.01)"
+    - accession: "0001104659-26-042880"
+      reason: "acquisition: Globalstar merger agreement (Item 7.01)"
+    - accession: "0001104659-26-134848"
+      reason: "financing: completion of $13B convertible senior notes (Item 8.01)"
+    - accession: "0001104659-26-072140"
+      reason: "financing: $17.5B delayed draw term loan facility (Items 1.01, 2.03)"
+    - accession: "0001104659-23-113444"
+      reason: "financing: five-year revolving credit agreement (Items 1.01, 1.02, 2.03)"
+    - accession: "0001193125-23-000849"
+      reason: "financing: $8.0B term loan agreement (Items 1.01, 2.03)"
 
 press:
   archive_url: "https://press.aboutamazon.com/press-release-archive"
@@ -40,14 +62,95 @@ press:
   since: "2023-01-01"
   max_items: 70
   categories: ["Corporate", "Financial", "AWS", "Deals", "Leadership", "Workforce", "Infrastructure", "Regulatory"]
-  # Curated URL allowlist is finalized after the Phase 1 snapshot plan is reviewed.
-  curated_urls: []
+  # Curated English-US Press Center items (reviewed snapshot plan; canonical URLs).
+  curated_urls:
+    - "https://press.aboutamazon.com/2024/1/amazon-and-irobot-agree-to-terminate-pending-acquisition"
+    - "https://press.aboutamazon.com/2026/4/amazon-to-acquire-globalstar-and-expand-amazon-leo-satellite-network"
+    - "https://press.aboutamazon.com/amazon-music/2026/4/amazon-and-oprah-winfreys-harpo-entertainment-close-comprehensive-deal"
+    - "https://press.aboutamazon.com/2024/3/aws-and-nvidia-extend-collaboration-to-advance-generative-ai-innovation"
+    - "https://press.aboutamazon.com/2024/5/aws-and-sap-unlock-new-innovation-with-generative-ai"
+    - "https://press.aboutamazon.com/2024/7/aws-and-workday-expand-partnership-to-help-organizations-drive-productivity-improve-decision-making-and-develop-generative-ai-solutions"
+    - "https://press.aboutamazon.com/2024/8/accenture-and-aws-collaborate-to-help-organizations-scale-adoption-of-ai-responsibly"
+    - "https://press.aboutamazon.com/aws/2024/9/oracle-and-amazon-web-services-announce-strategic-partnership"
+    - "https://press.aboutamazon.com/2024/9/national-football-league-and-amazon-web-services-expand-partnership-to-further-shape-the-future-of-football"
+    - "https://press.aboutamazon.com/aws/2024/9/intel-and-aws-expand-strategic-collaboration-helping-advance-u-s-based-chip-manufacturing"
+    - "https://press.aboutamazon.com/2024/9/amazon-and-aws-expand-partnership-with-slb-to-accelerate-digital-and-decarbonization"
+    - "https://press.aboutamazon.com/2024/10/aws-and-e-enter-into-1-billion-plus-agreement-as-part-of-new-strategic-alliance"
+    - "https://press.aboutamazon.com/2024/10/box-and-aws-partner-to-bring-powerful-generative-ai-models-and-capabilities-to-enterprise-content"
+    - "https://press.aboutamazon.com/2025/5/aws-and-humain-announce-groundbreaking-ai-zone-to-accelerate-ai-adoption-in-saudi-arabia-and-globally"
+    - "https://press.aboutamazon.com/aws/2025/7/aws-and-meta-team-up-to-accelerate-ai-innovation"
+    - "https://press.aboutamazon.com/innovation/2025/9/kazakhtelecom-announces-agreement-to-bring-project-kuiper-satellite-internet-to-kazakhstan"
+    - "https://press.aboutamazon.com/2025/10/nba-and-aws-announce-new-multi-year-partnership-to-power-the-next-era-of-basketball-innovation"
+    - "https://press.aboutamazon.com/2025/11/aws-and-humain-expand-partnership-with-nvidia-ai-infrastructure-and-aws-ai-chip-deal-to-drive-global-ai-innovation"
+    - "https://press.aboutamazon.com/2026/2/at-t-aws-and-amazon-leo-collaborate-to-accelerate-modernization-of-nations-connectivity-infrastructure"
+    - "https://press.aboutamazon.com/amazon-leo/2026/2/amazons-satellite-internet-comes-to-maritime-customers-through-strategic-agreements"
+    - "https://press.aboutamazon.com/2026/4/meta-signs-agreement-with-aws-to-power-agentic-ai-on-aws-graviton-chips"
+    - "https://press.aboutamazon.com/2026/5/wnba-and-aws-announce-multi-year-partnership-to-drive-fan-engagement-innovation-and-growth"
+    - "https://press.aboutamazon.com/2026/5/snowflake-expands-aws-collaboration-with-6b-commitment-to-accelerate-enterprise-agentic-ai-adoption"
+    - "https://press.aboutamazon.com/aws/2026/7/recursive-signs-410-million-multi-year-collaboration-with-aws-to-scale-self-improving-ai"
+    - "https://press.aboutamazon.com/aws/2026/8/oracle-and-aws-deepen-strategic-collaboration-as-enterprise-adoption-of-oracle-ai-database-aws-accelerates"
+    - "https://press.aboutamazon.com/2026/11/amazon-launches-partnership-with-uber-eats-featuring-0-delivery-fee-for-prime-members"
+    - "https://press.aboutamazon.com/aws/2026/3/aws-and-cerebras-collaboration-aims-to-set-a-new-standard-for-ai-inference-speed-and-performance-in-the-cloud"
+    - "https://press.aboutamazon.com/2024/5/fwd-group-and-aws-extend-cloud-technology-collaboration-with-five-year-agreement"
+    - "https://press.aboutamazon.com/2024/3/dfl-deutsche-fussball-liga-and-amazon-web-services-expand-partnership-to-further-drive-innovation-across-bundesliga-and-bundesliga-2"
+    - "https://press.aboutamazon.com/2024/9/smarsh-and-aws-strengthen-partnership-with-new-5-year-agreement"
+    - "https://press.aboutamazon.com/2023/12/aws-launches-second-infrastructure-region-in-canada"
+    - "https://press.aboutamazon.com/aws/2024/1/aws-plans-to-invest-2-26-trillion-yen-into-its-japanese-cloud-infrastructure-by-2027"
+    - "https://press.aboutamazon.com/2024/2/aws-to-launch-an-infrastructure-region-in-mexico"
+    - "https://press.aboutamazon.com/2024/3/aws-to-launch-an-infrastructure-region-in-the-kingdom-of-saudi-arabia"
+    - "https://press.aboutamazon.com/2024/6/aws-to-launch-an-infrastructure-region-in-taiwan"
+    - "https://press.aboutamazon.com/2024/8/aws-launches-infrastructure-region-in-malaysia"
+    - "https://press.aboutamazon.com/2025/1/aws-launches-infrastructure-region-in-thailand"
+    - "https://press.aboutamazon.com/2025/1/aws-launches-infrastructure-region-in-mexico"
+    - "https://press.aboutamazon.com/aws/2025/5/amazon-to-invest-more-than-4-billion-to-launch-infrastructure-region-in-chile"
+    - "https://press.aboutamazon.com/2025/6/amazon-launches-infrastructure-region-in-taiwan"
+    - "https://press.aboutamazon.com/2025/9/amazon-launches-infrastructure-region-in-new-zealand"
+    - "https://press.aboutamazon.com/aws/2026/5/amazons-planned-investments-in-southeast-asia-ai-and-cloud-infrastructure-to-reach-over-us-33-billion-by-2039"
+    - "https://press.aboutamazon.com/aws/2026/8/aws-and-nvidia-to-deliver-2-million-additional-gpus-and-next-generation-infrastructure-for-agentic-and-physical-ai"
+    - "https://press.aboutamazon.com/aws/2026/12/aws-and-edb-sign-memorandum-of-understanding-on-proposed-100mw-of-new-data-centre-capacity-in-singapore"
+    - "https://press.aboutamazon.com/2026/9/amazon-invests-another-1-9-billion-in-the-delivery-service-partner-program-with-new-safety-initiatives-and-ai-powered-technology"
+    - "https://press.aboutamazon.com/2024/6/aws-announces-230-million-commitment-for-generative-ai-startups"
+    - "https://press.aboutamazon.com/aws/2026/10/aws-announces-golden-age-of-science-accelerator-commits-up-to-50-million-in-cloud-credits-to-support-white-house-expansion-of-genesis-mission"
+    - "https://press.aboutamazon.com/2024/12/aws-announces-new-data-center-components-to-support-ai-innovation-and-further-improve-energy-efficiency"
+    - "https://press.aboutamazon.com/company-news/2025/8/amazon-com-inc-announces-redemption-of-its-5-200-notes-due-december-3-2025"
+    - "https://press.aboutamazon.com/2026/12/amazon-com-inc-announces-proposed-offering-of-13-billion-convertible-senior-notes"
+    - "https://press.aboutamazon.com/2026/12/amazon-com-inc-announces-pricing-of-13-billion-0-75-convertible-senior-notes"
+    - "https://press.aboutamazon.com/2026/9/amazon-raises-minimum-starting-pay-for-full-time-core-operations-employees-to-20-hour-with-average-pay-reaching-nearly-24-hour-and-launches-grocery-discount-and-access-to-new-lifetime-banking-benefits-to-make-everyday-life-more-affordable"
+    - "https://press.aboutamazon.com/2026/10/amazon-creates-over-300-000-new-u-s-jobs-this-holiday-season-with-increased-pay-and-expanded-benefits"
+    - "https://press.aboutamazon.com/job-creation-and-investment/2026/9/amazon-to-create-300-high-paying-jobs-at-new-advanced-manufacturing-facility-in-greenwood-indiana"
+    - "https://press.aboutamazon.com/community/2026/11/amazon-housing-fund-marks-five-years-2-7-billion-deployed-to-create-or-preserve-more-than-27-000-affordable-homes"
+    - "https://press.aboutamazon.com/2026/10/parties-joint-statement-in-amazon-com-inc-et-al-v-wdc-holdings-llc-et-al"
+    - "https://press.aboutamazon.com/2026/11/oregon-has-an-opportunity-to-lead-on-data-center-policy"
+    - "https://press.aboutamazon.com/2026/12/what-amazons-data-center-taxes-mean-for-loudoun-county"
+    - "https://press.aboutamazon.com/2026/11/our-responsible-approach-to-investing-in-somervell-county-texas"
+    - "https://press.aboutamazon.com/2026/3/a-global-mission-modernizing-space-rules-to-close-the-digital-divide"
+    - "https://press.aboutamazon.com/amazon-leo/2026/12/op-ed-america-modernized-its-satellite-rules-its-time-to-scale-reform-globally"
 
 about_amazon_news:
   max_items: 20
+  # Low-volume curated allowlist; honor robots.txt crawl-delay (10s) in fetch_press.py.
+  crawl_delay_seconds: 10
   allowlist:
-    - "https://www.aboutamazon.com/news/aws/amazon-invests-additional-4-billion-anthropic-ai"
     - "https://www.aboutamazon.com/news/company-news/amazon-anthropic-ai-investment"
+    - "https://www.aboutamazon.com/news/aws/amazon-invests-additional-4-billion-anthropic-ai"
+    - "https://www.aboutamazon.com/news/company-news/amazon-invests-additional-5-billion-anthropic-ai"
+    - "https://www.aboutamazon.com/news/aws/amazon-open-ai-strategic-partnership-investment"
+    - "https://www.aboutamazon.com/news/company-news/amazon-and-irobot-sign-an-agreement-for-amazon-to-acquire-irobot"
+    - "https://www.aboutamazon.com/news/company-news/amazon-and-one-medical-sign-an-agreement-for-amazon-to-acquire-one-medical"
+    - "https://www.aboutamazon.com/news/company-news/amazon-and-mgm-have-signed-an-agreement-for-amazon-to-acquire-mgm"
+    - "https://www.aboutamazon.com/news/company-news/update-from-ceo-andy-jassy-on-role-eliminations"
+    - "https://www.aboutamazon.com/news/company-news/update-from-ceo-andy-jassy-on-amazons-operating-plan-and-additional-role-eliminations"
+    - "https://www.aboutamazon.com/news/company-news/ceo-andy-jassy-latest-update-on-amazon-return-to-office-manager-team-ratio"
+    - "https://www.aboutamazon.com/news/company-news/amazon-workforce-reduction"
+    - "https://www.aboutamazon.com/news/company-news/amazon-layoffs-corporate-jan-2026"
+    - "https://www.aboutamazon.com/news/company-news/aws-ceo-matt-garman-leadership-update"
+    - "https://www.aboutamazon.com/news/company-news/andy-jassy-peter-desantis-amazon-leadership-update"
+    - "https://www.aboutamazon.com/news/company-news/kevin-mandia-amazon-board-of-directors"
+    - "https://www.aboutamazon.com/news/company-news/dharmesh-mehta-selling-partner-services-amit-agarwal"
+    - "https://www.aboutamazon.com/news/company-news/amazon-15-billion-indiana-data-centers"
+    - "https://www.aboutamazon.com/news/company-news/amazon-25-billion-mississippi-data-centers"
+    - "https://www.aboutamazon.com/news/company-news/amazon-response-to-ftc-antitrust-lawsuit"
+    - "https://www.aboutamazon.com/news/company-news/amazon-response-on-ftc-agreement"
 
 ir:
   enabled: false   # optional Playwright snapshot; SEC 8-K exhibits are the default source
@@ -72,13 +175,25 @@ kb:
 synthetic_restricted_docs:
   - id: "SYNTHETIC_ir_q3_prep_note"
     file: "SYNTHETIC_ir_q3_prep_note.md"
+    title: "Synthetic internal note: Q3 2026 earnings-call preparation"
+    published_date: "2026-10-20"
     allowed_roles: ["lead"]
+    acl_source: "global"
   - id: "SYNTHETIC_deal_desk_memo"
     file: "SYNTHETIC_deal_desk_memo.md"
+    title: "Synthetic internal memo: deal desk review of a proposed transaction"
+    published_date: "2026-11-03"
     allowed_roles: ["lead"]
+    acl_source: "global"
   - id: "SYNTHETIC_board_update"
     file: "SYNTHETIC_board_update.md"
+    title: "Synthetic internal note: board update"
+    published_date: "2026-11-18"
     allowed_roles: ["analyst", "lead"]
+    # Deliberate precedence test: global ACL denies analyst for this document, while
+    # the per-document sidecar accessControlList allows analyst and lead.
+    acl_source: "per-document"
+    global_acl_conflict_roles: ["analyst"]
 
 corpus_limits:
   max_kb_documents: 120

@@ -1,0 +1,328 @@
+#!/usr/bin/env python3
+"""Tear down the Phase 1 data stack cleanly (export-safe teardown + tracing post-state).
+
+Default mode is a DRY RUN. Pass --apply only after explicit approval.
+Order:
+  1. Empty versioned raw + KB S3 buckets (all object versions/delete markers).
+  2. Delete Iceberg tables in the S3 Tables namespace (created by PyIceberg, not CFN).
+  3. cdk destroy PocDataStack and wait for DELETE_COMPLETE.
+  4. Verify no corp-intel-poc-* S3/S3 Tables/DynamoDB/Glue/KB/IAM resources remain.
+  5. Apply tracing post-state rule via toggle_tracing.py off --apply (no-op if pre-state XRay and already off).
+Local snapshot/curated/KB/artifacts are kept so `make up` can rebuild.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+from aws_state import STACK_NAME, fetch_and_save_stack_outputs
+from common import PROJECT_ROOT, make_boto3_session, redact_aws_text, resolve_aws_profile, utc_now, write_json
+
+PHASE1_ARTIFACTS = PROJECT_ROOT / "artifacts" / "phase1"
+INFRA_DIR = PROJECT_ROOT / "infra"
+CDK_STACK_ID = "PocDataStack"
+
+
+def _cdk_env(region: str, profile: str | None) -> dict[str, str]:
+    env = os.environ.copy()
+    if profile:
+        env["AWS_PROFILE"] = profile
+    env["AWS_REGION"] = region
+    env["AWS_DEFAULT_REGION"] = region
+    env["CDK_DEFAULT_REGION"] = region
+    env["ACIA_PHASE"] = "1"
+    env.pop("CDK_DEFAULT_ACCOUNT", None)
+    env.pop("ACIA_SKIP_KB_DATA_SOURCES", None)
+    return env
+
+
+def run_cdk_destroy(region: str, profile: str | None) -> None:
+    cdk_bin = INFRA_DIR / "node_modules" / "aws-cdk" / "bin" / "cdk"
+    node = shutil.which("node")
+    if not node:
+        raise RuntimeError("node executable not found in PATH")
+    if not cdk_bin.exists():
+        raise RuntimeError(f"CDK CLI not found at {cdk_bin}; run `npm ci` in acia/infra")
+    cmd = [node, str(cdk_bin), "destroy", CDK_STACK_ID, "--force", "--output", "cdk.out"]
+    print(f"Running CDK destroy for {STACK_NAME}...")
+    proc = subprocess.run(
+        cmd, cwd=str(INFRA_DIR), env=_cdk_env(region, profile), capture_output=True, text=True,
+        encoding="utf-8", errors="replace",
+    )
+    if proc.returncode != 0:
+        print(redact_aws_text("\n".join(((proc.stdout or "") + "\n" + (proc.stderr or "")).splitlines()[-25:])))
+        raise RuntimeError(f"cdk destroy failed with exit code {proc.returncode}")
+    print("CDK destroy command completed.")
+
+
+def empty_bucket(s3, bucket: str) -> int:
+    deleted = 0
+    while True:
+        resp = s3.list_object_versions(Bucket=bucket, MaxKeys=1000)
+        objects = []
+        for v in resp.get("Versions", []) or []:
+            objects.append({"Key": v["Key"], "VersionId": v["VersionId"]})
+        for d in resp.get("DeleteMarkers", []) or []:
+            objects.append({"Key": d["Key"], "VersionId": d["VersionId"]})
+        if not objects:
+            break
+        for i in range(0, len(objects), 1000):
+            chunk = objects[i:i + 1000]
+            r = s3.delete_objects(Bucket=bucket, Delete={"Objects": chunk, "Quiet": True})
+            if r.get("Errors"):
+                raise RuntimeError(f"failed to delete {len(r['Errors'])} objects from bucket")
+            # Quiet mode omits successful deletions from the response; count the chunk we sent.
+            deleted += len(chunk)
+        if not resp.get("IsTruncated"):
+            # loop again to catch any newly listed versions/markers
+            continue
+    return deleted
+
+
+def delete_s3tables_tables(s3tables, table_bucket_arn: str, namespace: str = "corp_intel") -> int:
+    deleted = 0
+    token = None
+    while True:
+        kw: dict[str, Any] = {"tableBucketARN": table_bucket_arn, "namespace": namespace}
+        if token:
+            kw["continuationToken"] = token
+        try:
+            resp = s3tables.list_tables(**kw)
+        except Exception as exc:  # noqa: BLE001
+            code = getattr(exc, "response", {}).get("Error", {}).get("Code", "")
+            if code in ("NotFoundException", "ResourceNotFoundException"):
+                return deleted
+            raise
+        for t in resp.get("tables", []) or []:
+            name = t.get("name")
+            if not name:
+                continue
+            try:
+                s3tables.delete_table(tableBucketARN=table_bucket_arn, namespace=namespace, name=name)
+                deleted += 1
+            except Exception as exc:  # noqa: BLE001
+                code = getattr(exc, "response", {}).get("Error", {}).get("Code", "")
+                if code not in ("NotFoundException", "ResourceNotFoundException"):
+                    raise
+        token = resp.get("continuationToken")
+        if not token:
+            break
+    return deleted
+
+
+def wait_stack_deleted(cfn, stack_name: str, timeout: int = 1200, interval: int = 10) -> str:
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            stacks = cfn.describe_stacks(StackName=stack_name).get("Stacks", [])
+        except Exception as exc:  # noqa: BLE001
+            code = getattr(exc, "response", {}).get("Error", {}).get("Code", "")
+            if code == "ValidationError" or "does not exist" in str(exc):
+                return "DELETE_COMPLETE"
+            raise
+        if not stacks:
+            return "DELETE_COMPLETE"
+        status = stacks[0].get("StackStatus", "")
+        if status == "DELETE_COMPLETE":
+            return status
+        if status == "DELETE_FAILED":
+            reasons = stacks[0].get("StackStatusReason", "")
+            raise RuntimeError(f"stack deletion failed: {reasons}")
+        if time.monotonic() >= deadline:
+            raise TimeoutError(f"stack still {status} after {timeout}s")
+        time.sleep(interval)
+
+
+def verify_clean(session, region: str) -> dict[str, Any]:
+    prefix = "corp-intel-poc-"
+    errors: dict[str, str] = {}
+
+    def safe(label: str, fn, default):
+        try:
+            return fn()
+        except Exception as exc:  # noqa: BLE001
+            code = getattr(exc, "response", {}).get("Error", {}).get("Code", type(exc).__name__)
+            errors[label] = str(code)
+            return default
+
+    s3 = session.client("s3")
+    buckets = safe("s3", lambda: [b["Name"] for b in s3.list_buckets().get("Buckets", []) if b["Name"].startswith(prefix)], [])
+    s3t = session.client("s3tables")
+    table_buckets = safe("s3tables", lambda: [b.get("name") for b in s3t.list_table_buckets().get("tableBuckets", []) if str(b.get("name", "")).startswith(prefix)], [])
+    ddb = session.client("dynamodb")
+    tables = safe("dynamodb", lambda: [t for t in ddb.list_tables().get("TableNames", []) if t.startswith(prefix)], [])
+    glue = session.client("glue")
+    connections = safe("glue", lambda: [c["Name"] for c in glue.get_connections().get("ConnectionList", []) if c["Name"].startswith(prefix)], [])
+    glue_databases = safe("glue", lambda: [d["Name"] for d in glue.get_databases().get("DatabaseList", []) if d["Name"] in ("corp_intel", f"{prefix}corp-intel-poc")], [])
+    iam = session.client("iam")
+    roles: list[str] = []
+
+    def _roles() -> list[str]:
+        out: list[str] = []
+        for page in iam.get_paginator("list_roles").paginate():
+            out.extend(r["RoleName"] for r in page.get("Roles", []) if r["RoleName"].startswith(prefix))
+        return out
+
+    roles = safe("iam", _roles, [])
+
+    def _kbs() -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        token = None
+        while True:
+            kw: dict[str, Any] = {"maxResults": 20}
+            if token:
+                kw["nextToken"] = token
+            resp = session.client("bedrock-agent").list_knowledge_bases(**kw)
+            out.extend(k for k in resp.get("knowledgeBaseSummaries", []) if str(k.get("name", "")).startswith(prefix))
+            token = resp.get("nextToken")
+            if not token:
+                break
+        return out
+
+    kbs = safe("bedrock-agent", _kbs, [])
+    return {
+        "s3_buckets": buckets,
+        "s3tables_buckets": table_buckets,
+        "dynamodb_tables": tables,
+        "glue_connections": connections,
+        "glue_databases": glue_databases,
+        "iam_roles": roles,
+        "knowledge_bases": [k.get("name") for k in kbs],
+        "verification_errors": errors,
+        "clean": not any([buckets, table_buckets, tables, connections, glue_databases, roles, kbs]),
+    }
+
+
+def apply_tracing_post_state(region: str, profile: str | None) -> dict[str, Any]:
+    env = os.environ.copy()
+    if profile:
+        env["AWS_PROFILE"] = profile
+    env["AWS_REGION"] = region
+    env["AWS_DEFAULT_REGION"] = region
+    script = PROJECT_ROOT / "scripts" / "toggle_tracing.py"
+    proc = subprocess.run(
+        [sys.executable, str(script), "off", "--apply", "--region", region],
+        cwd=str(PROJECT_ROOT), env=env, capture_output=True, text=True, encoding="utf-8", errors="replace",
+    )
+    return {"exit_code": proc.returncode, "output": ((proc.stdout or "") + (proc.stderr or "")).strip()[-800:]}
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Tear down the Phase 1 data stack")
+    parser.add_argument("--apply", action="store_true", help="actually delete/empty AWS resources (default: dry run)")
+    parser.add_argument("--region", default="us-east-1")
+    parser.add_argument("--profile", default=None)
+    parser.add_argument("--skip-verify", action="store_true")
+    args = parser.parse_args(argv)
+
+    if not args.apply:
+        print("DRY RUN: Phase 1 teardown sequence (no AWS calls):")
+        print("  1. empty versioned raw and KB S3 buckets (all versions/delete markers)")
+        print("  2. delete Iceberg tables in S3 Tables namespace corp_intel")
+        print("  3. cdk destroy corp-intel-poc-data and wait for DELETE_COMPLETE")
+        print("  4. verify no corp-intel-poc-* resources remain (S3, S3 Tables, DynamoDB, Glue, IAM, KB)")
+        print("  5. apply Transaction Search post-state rule (toggle_tracing.py off --apply)")
+        print("Re-run with --apply after explicit approval. Local snapshot/curated/KB/artifacts are kept.")
+        return 0
+
+    started = time.time()
+    resolved_profile = resolve_aws_profile(args.profile)
+    if resolved_profile:
+        os.environ["AWS_PROFILE"] = resolved_profile
+    os.environ["AWS_REGION"] = args.region
+    os.environ["AWS_DEFAULT_REGION"] = args.region
+    session = make_boto3_session(args.region, args.profile)
+    cfn = session.client("cloudformation")
+    report: dict[str, Any] = {"started_at": utc_now(), "region": args.region, "steps": {}}
+
+    outputs: dict[str, str] = {}
+    stack_exists = True
+    try:
+        stacks = cfn.describe_stacks(StackName=STACK_NAME).get("Stacks", [])
+        if not stacks:
+            stack_exists = False
+        else:
+            outputs = {o["OutputKey"]: o["OutputValue"] for o in stacks[0].get("Outputs", []) if "OutputKey" in o}
+            report["stack_status_before"] = stacks[0].get("StackStatus")
+    except Exception as exc:  # noqa: BLE001
+        code = getattr(exc, "response", {}).get("Error", {}).get("Code", "")
+        if code == "ValidationError" or "does not exist" in str(exc):
+            stack_exists = False
+        else:
+            raise
+
+    s3 = session.client("s3")
+    for key in ("RawBucketName", "KbBucketName"):
+        bucket = outputs.get(key)
+        if bucket:
+            try:
+                n = empty_bucket(s3, bucket)
+                report["steps"][f"empty_{key}"] = {"deleted_objects": n}
+                print(f"Emptied {key}: {n} object versions/delete markers deleted")
+            except Exception as exc:  # noqa: BLE001
+                code = getattr(exc, "response", {}).get("Error", {}).get("Code", "")
+                if code in ("NoSuchBucket", "404", "NoSuchKey"):
+                    print(f"{key} already absent")
+                else:
+                    raise
+
+    table_bucket_arn = outputs.get("TableBucketArn")
+    if table_bucket_arn:
+        s3t = session.client("s3tables")
+        n = delete_s3tables_tables(s3t, table_bucket_arn)
+        report["steps"]["delete_iceberg_tables"] = {"deleted_tables": n}
+        print(f"Deleted {n} Iceberg tables from S3 Tables namespace corp_intel")
+
+    if stack_exists:
+        # Wait for any in-progress rollback/update before destroying.
+        wait_deadline = time.monotonic() + 1200
+        while True:
+            st = cfn.describe_stacks(StackName=STACK_NAME)["Stacks"][0].get("StackStatus", "")
+            if not st.endswith("_IN_PROGRESS"):
+                break
+            if time.monotonic() >= wait_deadline:
+                raise TimeoutError(f"stack still {st} before destroy")
+            time.sleep(10)
+        run_cdk_destroy(args.region, resolved_profile)
+        status = wait_stack_deleted(cfn, STACK_NAME)
+        report["steps"]["cdk_destroy"] = status
+        print(f"Stack deletion status: {status}")
+    else:
+        report["steps"]["cdk_destroy"] = "stack-not-found"
+        print("Stack not found; nothing to destroy.")
+
+    # Wait briefly for asynchronous KB deletion to settle before verification.
+    deadline = time.monotonic() + 300
+    clean_info: dict[str, Any] = {}
+    while True:
+        clean_info = verify_clean(session, args.region) if not args.skip_verify else {"skipped": True}
+        if args.skip_verify or clean_info.get("clean") or time.monotonic() >= deadline:
+            break
+        time.sleep(10)
+    report["verification"] = clean_info
+    if clean_info.get("verification_errors"):
+        print(f"Verification API limitations (relied on CloudFormation DELETE_COMPLETE): {clean_info['verification_errors']}")
+    print(f"Verification clean={clean_info.get('clean')} {({k: v for k, v in clean_info.items() if k not in ('clean', 'verification_errors') and v})}")
+
+    tracing = apply_tracing_post_state(args.region, resolved_profile)
+    report["steps"]["tracing_post_state"] = tracing
+    print(f"Tracing post-state: {tracing['output'].splitlines()[-1] if tracing['output'] else tracing['exit_code']}")
+
+    report["completed_at"] = utc_now()
+    report["elapsed_seconds"] = round(time.time() - started, 1)
+    report["ok"] = bool(clean_info.get("clean", True) and tracing["exit_code"] == 0)
+    PHASE1_ARTIFACTS.mkdir(parents=True, exist_ok=True)
+    write_json(PHASE1_ARTIFACTS / "teardown_report.json", report)
+    print(f"Teardown report: artifacts/phase1/teardown_report.json (ok={report['ok']})")
+    return 0 if report["ok"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -47,6 +47,33 @@ and filings, Amazon press and news items, curated segment metrics and corporate 
 Workspace-level `plan/`, `ontology/` (reference images) and `architecture.png` are planning
 inputs and are not modified by this project.
 
+## Phase 1 data foundation
+
+The frozen snapshot (`2026-12-19`) is built locally from public sources and loaded into AWS:
+
+- **Snapshot pipeline (local + public network, no AWS writes):** `make snapshot` runs SEC
+  metadata/plan/fetch, Press Center + About Amazon News fetch (Playwright, polite delays),
+  structured transforms, KB doc/sidecar/ACL generation, validation and the draft golden set.
+  Review `data/plan/snapshot_plan.json` after `make snapshot-plan` before fetching.
+- **Corpus:** 109 KB documents (25 SEC documents, 61 Press Center items, 20 About Amazon News
+  posts, 3 clearly labelled synthetic restricted notes); 8,005 XBRL facts across 38 concepts;
+  61 filings-index rows; 33 curated segment-quarterly rows; 59 curated corporate events.
+- **AWS load:** `make up` deploys `PocDataStack` (raw + KB S3 buckets, S3 Tables bucket +
+  `corp_intel` namespace, DynamoDB `corporate_events`, Glue DB + unified DYNAMODB connection,
+  Managed KB + `public-docs`/`restricted-demo` data sources, KB/Context IAM roles), publishes
+  raw/curated/KB data, creates/loads Iceberg tables and loads DynamoDB, then triggers KB
+  ingestion and smoke retrieval. `make down` empties buckets, drops Iceberg tables, destroys
+  the stack, verifies no `corp-intel-poc-*` resources remain and applies the tracing post-state.
+- **Evidence (untracked):** `artifacts/phase1/data_quality_report.md`, `publish_report.json`,
+  `kb_sync.json`, `up_report.json`, `teardown_report.json`; `artifacts/stack-outputs.json`
+  holds deployed IDs/ARNs. Committed sanitized manifest: `data/manifests/snapshot_2026-12-19.json`.
+- **Draft evaluation set:** `evals/golden_set.yaml` (38 CQs, 12 core) with computed numeric
+  ground truth and cited narrative assertions; SQL in `evals/gt/` is verified with DuckDB.
+
+See `docs/runbooks/phase1-data-foundation.md` for commands, expected counts and data notes.
+`publish_snapshot.py`, `sync_kb.py`, `up.py` and `teardown.py` default to dry runs and require
+`--apply` (the Makefile's `publish`, `sync-kb`, `up`, `down` targets) after explicit approval.
+
 ## Quickstart
 
 Prerequisites: Python 3.12-3.13 with `uv`, Node >= 20.12, GNU make, and an AWS profile selected
@@ -58,6 +85,7 @@ uv sync                         # Python dependencies and lockfile (creates .ven
 make test                       # local unit tests; no live AWS calls
 make hygiene                    # scan git-tracked files for secrets and identifiers
 make synth                      # synthesize the CDK app; no AWS calls
+make snapshot                   # local snapshot pipeline (public network; no AWS writes)
 ```
 
 `make up`, `make down`, snapshot publish steps, `make context`, `make eval` and
@@ -69,7 +97,10 @@ make synth                      # synthesize the CDK app; no AWS calls
 
 - Default model: `global.amazon.ergo-1.0` (`config/models.yaml`; override with `MODEL_ID` or
   `--model`). `us.amazon.ergo-1.0` is the US-routing option.
-- Snapshot: `2026-12-19`; region `us-east-1`; name prefix `corp-intel-poc`.
+- Snapshot: `2026-12-19`; region `us-east-1`; name prefix `corp-intel-poc`; corpus limits and
+  curated source allowlists live in `config/sources.yaml`; XBRL concept roles in
+  `config/concepts.yaml`. Real SEC contact email, AWS profile and ACL role-to-email mapping live
+  only in gitignored `config/local/` (see `config/acl-users.example.yaml`).
 - Harness limits for all arms: `maxIterations: 12`, `timeoutSeconds: 300`, `maxTokens: 4096`,
   idle session timeout 300 s, max lifetime 3,600 s; Memory disabled for scored runs.
 - Optional features are off by default: Aurora (`ENABLE_AURORA=false`), hosted UI

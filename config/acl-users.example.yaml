@@ -1,0 +1,5 @@
+# Example local ACL mapping (copy to config/local/acl-users.yaml; never commit real emails).
+# Logical roles are fixed: analyst (regular user) and lead (privileged user).
+roles:
+  analyst: "analyst@example.com"
+  lead: "ir-lead@example.com"

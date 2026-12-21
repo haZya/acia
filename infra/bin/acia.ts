@@ -11,7 +11,7 @@ const env = account ? { account, region } : undefined;
 const tags: Record<string, string> = {
   project: 'corp-intel-poc',
   env: 'poc',
-  phase: process.env.ACIA_PHASE ?? '0',
+  phase: process.env.ACIA_PHASE ?? '1',
 };
 
 new PocDataStack(app, 'PocDataStack', {

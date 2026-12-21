@@ -3,10 +3,16 @@
 Full deploy, refresh, evaluation, teardown and rebuild runbooks are added as their phases
 land. This file records the conventions that apply from Phase 0 onward.
 
+- **Phase 1 data foundation:** see [`phase1-data-foundation.md`](phase1-data-foundation.md)
+  for the snapshot pipeline, publish/KB sync, `make up` / `make down`, gate artifacts and
+  known data notes.
+
 ## Permission gate
 
 Before any paid or mutating AWS action, get explicit approval for that action in the current
 request. See `AGENTS.md` for the full permission-gate rules, budget and hygiene guardrails.
+Scripts that mutate AWS default to a dry run and require `--apply`; the Makefile passes
+`--apply` only in the explicit `up`, `down`, `publish`, `sync-kb` and tracing targets.
 
 Before a paid run: check AWS Budgets and Context trial usage. After a working block: export
 artifacts to untracked `artifacts/`, run `make down` (approved), verify no tagged billable
@@ -33,6 +39,9 @@ resources remain, and restore the Transaction Search pre-state if the PoC enable
 - Allowed examples: `111122223333`, `123456789012`, `012345678901`, `210987654321`,
   `example.com`/`example.org`/`example.net`, `AKIAIOSFODNN7EXAMPLE`.
 - Real values come only from environment variables or gitignored `config/local/`.
+- The Phase 1 sanitized snapshot manifest is committed at
+  `data/manifests/snapshot_2026-12-19.json`; raw files, curated Parquet, KB docs, generated
+  `global-acl.json`, stack outputs and reports stay untracked under `data/` and `artifacts/`.
 
 ## Local MCP configuration
 
@@ -44,8 +53,9 @@ resources remain, and restore the Transaction Search pre-state if the PoC enable
 
 ## Snapshot and KB documents
 
-- SEC requests use a real contact email in `User-Agent` from `ACIA_SEC_CONTACT_EMAIL` and stay
-  at or below 10 requests per second (config uses 8).
+- SEC requests use a real contact email in `User-Agent` from `ACIA_SEC_CONTACT_EMAIL` or
+  gitignored `config/local/aciaconfig.yaml` and stay at or below 10 requests per second
+  (config uses 8).
 - Raw buckets hold originals; curated KB docs, sidecars and the generated `global-acl.json`
   stay under gitignored `data/kb/` and are never committed or logged with real emails.
 - Synthetic restricted docs are clearly labelled `SYNTHETIC` and exist only to exercise
