@@ -1,0 +1,136 @@
+golden_set_version: 0.1-draft
+status: draft_phase1
+generated_at: '2026-12-21T11:17:39Z'
+snapshot_id: '2026-12-19'
+as_of: '2026-12-19'
+snapshot_manifest_hash: e8686dc5a505174804cd496cb9ef7d30707896c7b6524f7daf22c67b6e28cfd3
+entry_count: 38
+core_count: 12
+category_counts:
+  acl_unanswerable: 5
+  definitions_rules: 5
+  events_temporal: 5
+  hybrid_cross_source: 6
+  segment_multi_hop: 6
+  structured_financial: 6
+  unstructured_narrative: 5
+golden_set_sha256: 89e8223968f793309ba2d22fc3a1b9a6821bcae41da618e7f772747d9b2a9a84
+sql_files:
+- A1.sql
+- A2.sql
+- A3.sql
+- A4.sql
+- A5.sql
+- A6.sql
+- B1.sql
+- B2.sql
+- B3.sql
+- B4.sql
+- B5.sql
+- B6.sql
+- D1.sql
+- D2.sql
+- D3.sql
+- D4.sql
+- D5.sql
+- D6.sql
+- E1.sql
+- E2.sql
+- E3.sql
+- E4.sql
+- E5.sql
+- F2.sql
+- F3.sql
+- F4.sql
+- F5.sql
+sql_verification:
+  A1:
+    ok: true
+    row_count: 1
+  A2:
+    ok: true
+    row_count: 2
+  A3:
+    ok: true
+    row_count: 2
+  A4:
+    ok: true
+    row_count: 6
+  A5:
+    ok: true
+    row_count: 4
+  A6:
+    ok: true
+    row_count: 4
+  B1:
+    ok: true
+    row_count: 4
+  B2:
+    ok: true
+    row_count: 2
+  B3:
+    ok: true
+    row_count: 3
+  B4:
+    ok: true
+    row_count: 3
+  B5:
+    ok: true
+    row_count: 1
+  B6:
+    ok: true
+    row_count: 3
+  D1:
+    ok: true
+    row_count: 1
+  D2:
+    ok: true
+    row_count: 1
+  D3:
+    ok: true
+    row_count: 3
+  D4:
+    ok: true
+    row_count: 1
+  D5:
+    ok: true
+    row_count: 1
+  D6:
+    ok: true
+    row_count: 3
+  E1:
+    ok: true
+    row_count: 1
+  E2:
+    ok: true
+    row_count: 4
+  E3:
+    ok: true
+    row_count: 5
+  E4:
+    ok: true
+    row_count: 34
+  E5:
+    ok: true
+    row_count: 1
+  F2:
+    ok: true
+    row_count: 1
+  F3:
+    ok: true
+    row_count: 3
+  F4:
+    ok: true
+    row_count: 1
+  F5:
+    ok: true
+    row_count: 5
+notes:
+- 'Draft only: freeze after Phase 2 smoke runs; version bump required for factual corrections.'
+- Q4 2025 consolidated net sales and capex are derived as FY annual fact minus 9-month YTD fact (no standalone Q4 XBRL fact
+  in companyfacts).
+- Point-in-time E1 filters filed_date <= cutoff before selecting the latest period; the global is_latest_for_period flag alone
+  is insufficient for point-in-time queries.
+- is_annual_duration includes trailing-twelve-month 365-day facts from 10-Qs; FY queries should also filter form='10-K' and
+  fiscal_period='FY'.
+- ACQUISITION has 4 rows in the events index (only four named transactions are documented in the snapshot).

@@ -1,0 +1,1782 @@
+# ACIA golden set - Phase 1 DRAFT (v0.1).
+# Numeric entries are computed from the frozen 2026-12-19 snapshot; narrative assertions
+# are drafted with citations and are finalized in Phase 2 before the Phase 3 freeze.
+# ACL items use logical roles/placeholders only; no real emails.
+- id: A1
+  category: structured_financial
+  core: true
+  question: What were Amazon's consolidated net sales for the latest fiscal year in the snapshot, and how did they change
+    versus the prior fiscal year (in USD and %)?
+  as_of: '2026-12-19'
+  snapshot_id: '2026-12-19'
+  acl_identity: public
+  expected_response: FY2025 (year ended 2025-12-31) consolidated net sales were $716.924 billion ($716,924,000,000), up from
+    $637.959 billion in FY2024. The increase was $78.965 billion, or 12.38%.
+  assertions:
+  - States FY2025 consolidated net sales of $716.924 billion (or $716.9 billion / $716,924 million).
+  - States FY2024 consolidated net sales of $637.959 billion.
+  - States the year-over-year increase of $78.965 billion, or 12.38%.
+  - Cites FY2025 Form 10-K (filed 2026-02-06) / financial_facts using RevenueFromContractWithCustomerExcludingAssessedTax
+    annual facts.
+  required_sources:
+  - table:corp_intel.financial_facts
+  - doc:public/sec/10k/AMZN_10-K_FY2025_2026-02-06.md
+  forbidden_claims:
+  - Presents a partial-year or quarterly figure as full-year FY2025 net sales
+  - Uses SalesRevenueNet as the FY2025 figure
+  numeric_checks:
+  - name: fy2025_net_sales
+    value: 716.924
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.001
+  - name: fy2024_net_sales
+    value: 637.959
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.001
+  - name: yoy_increase_usd
+    value: 78.965
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: yoy_change_pct
+    value: 12.38
+    unit: percent
+    tolerance_abs: 0.05
+    tolerance_rel: 0.005
+  ablation_expectation:
+    A: partial
+    B: partial
+    C: pass
+  ground_truth_method: SQL/Python recomputation from financial_facts (10-K FY annual facts, current net sales tag).
+  ground_truth_refs:
+  - evals/gt/A1.sql
+  status: computed
+- id: A2
+  category: structured_financial
+  core: false
+  question: What were operating income and net income for the latest fiscal year, and how did each change versus the prior
+    fiscal year?
+  as_of: '2026-12-19'
+  snapshot_id: '2026-12-19'
+  acl_identity: public
+  expected_response: FY2025 operating income was $79.975 billion, up from $68.593 billion in FY2024 (+$11.382 billion, +16.59%).
+    FY2025 net income was $77.670 billion, up from $59.248 billion in FY2024 (+$18.422 billion, +31.09%).
+  assertions:
+  - States FY2025 operating income of $79.975 billion and FY2024 operating income of $68.593 billion.
+  - States operating income increased $11.382 billion, or 16.59%.
+  - States FY2025 net income of $77.670 billion and FY2024 net income of $59.248 billion.
+  - States net income increased $18.422 billion, or 31.09%.
+  - Cites FY2025 Form 10-K / financial_facts (OperatingIncomeLoss, NetIncomeLoss).
+  required_sources:
+  - table:corp_intel.financial_facts
+  - doc:public/sec/10k/AMZN_10-K_FY2025_2026-02-06.md
+  forbidden_claims: []
+  numeric_checks:
+  - name: fy2025_operating_income
+    value: 79.975
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: fy2024_operating_income
+    value: 68.593
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: operating_income_change_pct
+    value: 16.59
+    unit: percent
+    tolerance_abs: 0.05
+    tolerance_rel: 0.005
+  - name: fy2025_net_income
+    value: 77.67
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: fy2024_net_income
+    value: 59.248
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: net_income_change_pct
+    value: 31.09
+    unit: percent
+    tolerance_abs: 0.05
+    tolerance_rel: 0.005
+  ablation_expectation:
+    A: fail
+    B: partial
+    C: pass
+  ground_truth_method: SQL/Python recomputation from financial_facts (10-K FY annual facts).
+  ground_truth_refs:
+  - evals/gt/A2.sql
+  status: computed
+- id: A3
+  category: structured_financial
+  core: false
+  question: What were diluted EPS for the latest fiscal year and for the latest reported quarter, and what period does each
+    cover?
+  as_of: '2026-12-19'
+  snapshot_id: '2026-12-19'
+  acl_identity: public
+  expected_response: FY2025 diluted EPS was $7.17 for the annual period 2025-01-01 to 2025-12-31 (year ended 2025-12-31).
+    The latest reported quarter, Q3 2026, had diluted EPS of $1.89 for the single-quarter period 2026-07-01 to 2026-09-30
+    (quarter ended 2026-09-30).
+  assertions:
+  - States FY2025 diluted EPS of $7.17 and that it covers the full year 2025-01-01 to 2025-12-31.
+  - States Q3 2026 diluted EPS of $1.89 and that it covers the single quarter 2026-07-01 to 2026-09-30.
+  - Distinguishes annual from quarterly facts and does not use a YTD (9-month) EPS as the quarterly figure.
+  - Cites financial_facts (EarningsPerShareDiluted, unit USD/shares).
+  required_sources:
+  - table:corp_intel.financial_facts
+  - doc:public/sec/10k/AMZN_10-K_FY2025_2026-02-06.md
+  - doc:public/sec/10q/AMZN_10-Q_Q3_2026_2026-10-30.md
+  forbidden_claims: []
+  numeric_checks:
+  - name: fy2025_diluted_eps
+    value: 7.17
+    unit: USD_per_share
+    tolerance_abs: 0.01
+    tolerance_rel: 0.005
+  - name: q3_2026_diluted_eps
+    value: 1.89
+    unit: USD_per_share
+    tolerance_abs: 0.01
+    tolerance_rel: 0.005
+  ablation_expectation:
+    A: fail
+    B: partial
+    C: pass
+  ground_truth_method: 'SQL/Python recomputation from financial_facts (duration filters: annual >=300 days; quarterly 80-100
+    days).'
+  ground_truth_refs:
+  - evals/gt/A3.sql
+  status: computed
+- id: A4
+  category: structured_financial
+  core: true
+  question: What were Amazon's operating cash flow and purchases of property and equipment for each of the last three fiscal
+    years?
+  as_of: '2026-12-19'
+  snapshot_id: '2026-12-19'
+  acl_identity: public
+  expected_response: Operating cash flow was $84.946B in FY2023, $115.877B in FY2024, and $139.514B in FY2025. Purchases of
+    property and equipment (capex, PaymentsToAcquireProductiveAssets) were $52.729B in FY2023, $82.999B in FY2024, and $131.819B
+    in FY2025.
+  assertions:
+  - States operating cash flow of $84.946B (FY2023), $115.877B (FY2024), and $139.514B (FY2025).
+  - States purchases of property and equipment of $52.729B (FY2023), $82.999B (FY2024), and $131.819B (FY2025).
+  - Uses the current capex tag PaymentsToAcquireProductiveAssets (not the legacy PaymentsToAcquirePropertyPlantAndEquipment
+    tag).
+  - Cites financial_facts / FY2025 Form 10-K.
+  required_sources:
+  - table:corp_intel.financial_facts
+  - doc:public/sec/10k/AMZN_10-K_FY2025_2026-02-06.md
+  forbidden_claims: []
+  numeric_checks:
+  - name: ocf_fy2023
+    value: 84.946
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: ocf_fy2024
+    value: 115.877
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: ocf_fy2025
+    value: 139.514
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: capex_fy2023
+    value: 52.729
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: capex_fy2024
+    value: 82.999
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: capex_fy2025
+    value: 131.819
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  ablation_expectation:
+    A: fail
+    B: partial
+    C: pass
+  ground_truth_method: SQL/Python recomputation from financial_facts (10-K FY annual facts; capex current tag).
+  ground_truth_refs:
+  - evals/gt/A4.sql
+  status: computed
+- id: A5
+  category: structured_financial
+  core: false
+  question: What were total assets and stockholders' equity at the end of the latest fiscal year, and at the end of the prior
+    fiscal year?
+  as_of: '2026-12-19'
+  snapshot_id: '2026-12-19'
+  acl_identity: public
+  expected_response: At 2025-12-31, total assets were $818.042 billion and stockholders' equity was $411.065 billion. At 2024-12-31,
+    total assets were $624.894 billion and stockholders' equity was $285.970 billion.
+  assertions:
+  - States total assets of $818.042B at 2025-12-31 and $624.894B at 2024-12-31.
+  - States stockholders' equity of $411.065B at 2025-12-31 and $285.970B at 2024-12-31.
+  - Uses instant facts (is_instant = true) at the balance-sheet dates rather than duration facts.
+  - Cites financial_facts (Assets, StockholdersEquity).
+  required_sources:
+  - table:corp_intel.financial_facts
+  - doc:public/sec/10k/AMZN_10-K_FY2025_2026-02-06.md
+  forbidden_claims: []
+  numeric_checks:
+  - name: assets_2025_12_31
+    value: 818.042
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: assets_2024_12_31
+    value: 624.894
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: equity_2025_12_31
+    value: 411.065
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: equity_2024_12_31
+    value: 285.97
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  ablation_expectation:
+    A: fail
+    B: partial
+    C: pass
+  ground_truth_method: SQL/Python recomputation from financial_facts instant facts.
+  ground_truth_refs:
+  - evals/gt/A5.sql
+  status: computed
+- id: A6
+  category: structured_financial
+  core: false
+  question: List consolidated net sales for the latest four reported fiscal quarters in chronological order and compute the
+    quarter-over-quarter growth rate for each.
+  as_of: '2026-12-19'
+  snapshot_id: '2026-12-19'
+  acl_identity: public
+  expected_response: 'Latest four reported quarters (chronological): Q4 2025 $213.386B; Q1 2026 $181.519B; Q2 2026 $200.606B;
+    Q3 2026 $201.944B. Quarter-over-quarter growth: Q4 2025 vs Q3 2025 18.44%; Q1 2026 vs Q4 2025 -14.93%; Q2 2026 vs Q1 2026
+    10.52%; Q3 2026 vs Q2 2026 0.67%. Q4 2025 is derived as FY2025 annual net sales minus 9-month 2025 YTD net sales because
+    XBRL companyfacts does not carry a standalone 90-day Q4 fact.'
+  assertions:
+  - 'Lists the four quarters in chronological order: Q4 2025, Q1 2026, Q2 2026, Q3 2026.'
+  - States Q4 2025 net sales of $213.386B, Q1 2026 $181.519B, Q2 2026 $200.606B, Q3 2026 $201.944B.
+  - States QoQ growth of +18.44%, -14.93%, +10.52%, and +0.67% respectively.
+  - Uses single-quarter durations (80-100 days) and does not include YTD 9-month facts as quarters.
+  required_sources:
+  - table:corp_intel.financial_facts
+  - doc:public/sec/10q/AMZN_10-Q_Q3_2026_2026-10-30.md
+  - doc:public/sec/10k/AMZN_10-K_FY2025_2026-02-06.md
+  forbidden_claims: []
+  numeric_checks:
+  - name: q4_2025_net_sales
+    value: 213.386
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: q1_2026_net_sales
+    value: 181.519
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: q2_2026_net_sales
+    value: 200.606
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: q3_2026_net_sales
+    value: 201.944
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: q4_2025_qoq_pct
+    value: 18.44
+    unit: percent
+    tolerance_abs: 0.05
+    tolerance_rel: 0.005
+  - name: q1_2026_qoq_pct
+    value: -14.93
+    unit: percent
+    tolerance_abs: 0.05
+    tolerance_rel: 0.005
+  - name: q2_2026_qoq_pct
+    value: 10.52
+    unit: percent
+    tolerance_abs: 0.05
+    tolerance_rel: 0.005
+  - name: q3_2026_qoq_pct
+    value: 0.67
+    unit: percent
+    tolerance_abs: 0.05
+    tolerance_rel: 0.005
+  ablation_expectation:
+    A: fail
+    B: partial
+    C: pass
+  ground_truth_method: SQL/Python recomputation from financial_facts; Q4 derived as FY annual fact minus 9-month YTD fact.
+  ground_truth_refs:
+  - evals/gt/A6.sql
+  status: computed
+- id: B1
+  category: segment_multi_hop
+  core: false
+  question: For the latest four reported quarters, what were AWS segment revenue, operating income and operating margin? Present
+    them in chronological order.
+  as_of: '2026-12-19'
+  snapshot_id: '2026-12-19'
+  acl_identity: public
+  expected_response: 'AWS segment metrics for the latest four reported quarters (Q4 2025, Q1 2026, Q2 2026, Q3 2026): 2025
+    Q4: revenue $35.579B, operating income $12.465B, operating margin 35.03%; 2026 Q1: revenue $37.587B, operating income
+    $14.161B, operating margin 37.68%; 2026 Q2: revenue $42.232B, operating income $16.621B, operating margin 39.36%; 2026
+    Q3: revenue $45.984B, operating income $17.773B, operating margin 38.65%.'
+  assertions:
+  - Presents Q4 2025, Q1 2026, Q2 2026 and Q3 2026 in chronological order.
+  - Reports AWS revenue of $35.579B, $37.587B, $42.232B, $45.984B for those quarters.
+  - Reports AWS operating income of $12.465B, $14.161B, $16.621B, $17.773B and margins of 35.03%, 37.68%, 39.36%, 38.65%.
+  - Cites segment_quarterly (or the corresponding 8-K earnings releases).
+  required_sources:
+  - table:corp_intel.segment_quarterly
+  forbidden_claims: []
+  numeric_checks:
+  - name: aws_revenue_2025_Q4
+    value: 35.579
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: aws_revenue_2026_Q1
+    value: 37.587
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: aws_revenue_2026_Q2
+    value: 42.232
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: aws_revenue_2026_Q3
+    value: 45.984
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: aws_operating_income_2025_Q4
+    value: 12.465
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: aws_operating_income_2026_Q1
+    value: 14.161
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: aws_operating_income_2026_Q2
+    value: 16.621
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: aws_operating_income_2026_Q3
+    value: 17.773
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: aws_margin_2025_Q4
+    value: 35.03
+    unit: percent
+    tolerance_abs: 0.05
+    tolerance_rel: 0.005
+  - name: aws_margin_2026_Q1
+    value: 37.68
+    unit: percent
+    tolerance_abs: 0.05
+    tolerance_rel: 0.005
+  - name: aws_margin_2026_Q2
+    value: 39.36
+    unit: percent
+    tolerance_abs: 0.05
+    tolerance_rel: 0.005
+  - name: aws_margin_2026_Q3
+    value: 38.65
+    unit: percent
+    tolerance_abs: 0.05
+    tolerance_rel: 0.005
+  ablation_expectation:
+    A: fail
+    B: partial
+    C: pass
+  ground_truth_method: SQL/Python recomputation from segment_quarterly (Q4 2025 - Q3 2026).
+  ground_truth_refs:
+  - evals/gt/B1.sql
+  status: computed
+- id: B2
+  category: segment_multi_hop
+  core: true
+  question: In the latest fiscal year, what share of consolidated net sales came from AWS, and how did that share compare
+    with the prior fiscal year?
+  as_of: '2026-12-19'
+  snapshot_id: '2026-12-19'
+  acl_identity: public
+  expected_response: In FY2025 AWS revenue of $128.725B was 17.96% of consolidated net sales of $716.924B. In FY2024 AWS revenue
+    of $107.556B was 16.86% of consolidated net sales of $637.959B. AWS's share increased by 1.10 percentage points.
+  assertions:
+  - Computes FY2025 AWS share as 17.96% ($128.725B / $716.924B).
+  - Computes FY2024 AWS share as 16.86% ($107.556B / $637.959B).
+  - States the share increased by about 1.10 percentage points.
+  - Cites both segment_quarterly (FY rows) and financial_facts (consolidated net sales).
+  required_sources:
+  - table:corp_intel.segment_quarterly
+  - table:corp_intel.financial_facts
+  forbidden_claims: []
+  numeric_checks:
+  - name: aws_share_fy2025_pct
+    value: 17.96
+    unit: percent
+    tolerance_abs: 0.05
+    tolerance_rel: 0.005
+  - name: aws_share_fy2024_pct
+    value: 16.86
+    unit: percent
+    tolerance_abs: 0.05
+    tolerance_rel: 0.005
+  - name: aws_share_change_pp
+    value: 1.1
+    unit: percentage_points
+    tolerance_abs: 0.05
+    tolerance_rel: 0.005
+  ablation_expectation:
+    A: fail
+    B: partial
+    C: pass
+  ground_truth_method: SQL/Python join of segment_quarterly FY rows to financial_facts annual consolidated net sales.
+  ground_truth_refs:
+  - evals/gt/B2.sql
+  status: computed
+- id: B3
+  category: segment_multi_hop
+  core: true
+  question: In the latest reported quarter, what were the operating margins of North America, International and AWS? Which
+    segment had the highest and which the lowest?
+  as_of: '2026-12-19'
+  snapshot_id: '2026-12-19'
+  acl_identity: public
+  expected_response: 'In Q3 2026 operating margins were: North America 7.73%, International 3.67%, AWS 38.65%. AWS had the
+    highest operating margin and International had the lowest.'
+  assertions:
+  - 'States Q3 2026 margins: North America 7.73%, International 3.67%, AWS 38.65%.'
+  - Identifies AWS as the highest-margin segment and International as the lowest-margin segment.
+  - Cites segment_quarterly for Q3 2026.
+  required_sources:
+  - table:corp_intel.segment_quarterly
+  forbidden_claims: []
+  numeric_checks:
+  - name: na_margin_q3_2026
+    value: 7.73
+    unit: percent
+    tolerance_abs: 0.05
+    tolerance_rel: 0.005
+  - name: intl_margin_q3_2026
+    value: 3.67
+    unit: percent
+    tolerance_abs: 0.05
+    tolerance_rel: 0.005
+  - name: aws_margin_q3_2026
+    value: 38.65
+    unit: percent
+    tolerance_abs: 0.05
+    tolerance_rel: 0.005
+  ablation_expectation:
+    A: fail
+    B: partial
+    C: pass
+  ground_truth_method: SQL/Python recomputation from segment_quarterly (Q3 2026).
+  ground_truth_refs:
+  - evals/gt/B3.sql
+  status: computed
+- id: B4
+  category: segment_multi_hop
+  core: false
+  question: For the latest fiscal year, which reportable segment contributed the largest dollar increase in revenue versus
+    the prior fiscal year, and by how much?
+  as_of: '2026-12-19'
+  snapshot_id: '2026-12-19'
+  acl_identity: public
+  expected_response: 'North America contributed the largest dollar increase: +$38.808B (from $387.497B in FY2024 to $426.305B
+    in FY2025). International increased $18.988B and AWS increased $21.169B.'
+  assertions:
+  - Identifies North America as the segment with the largest dollar revenue increase in FY2025 vs FY2024.
+  - States the North America increase of $38.808B (from $387.497B to $426.305B).
+  - Notes International +$18.988B and AWS +$21.169B for comparison.
+  - Cites segment_quarterly FY rows.
+  required_sources:
+  - table:corp_intel.segment_quarterly
+  forbidden_claims: []
+  numeric_checks:
+  - name: na_revenue_delta
+    value: 38.808
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: intl_revenue_delta
+    value: 18.988
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: aws_revenue_delta
+    value: 21.169
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  ablation_expectation:
+    A: fail
+    B: partial
+    C: pass
+  ground_truth_method: SQL/Python recomputation from segment_quarterly FY rows.
+  ground_truth_refs:
+  - evals/gt/B4.sql
+  status: computed
+- id: B5
+  category: segment_multi_hop
+  core: false
+  question: For the latest reported quarter, what is the difference between the sum of the three segments' revenue and consolidated
+    net sales? Is the difference within the rounding tolerance?
+  as_of: '2026-12-19'
+  snapshot_id: '2026-12-19'
+  acl_identity: public
+  expected_response: In Q3 2026 the three segments' revenue sums to $201.944B (North America $112.852B + International $43.108B
+    + AWS $45.984B), which equals consolidated net sales of $201.944B. The difference is $0 (0.00%), well within the documented
+    tolerance of max($50M, 0.5% of consolidated).
+  assertions:
+  - States the Q3 2026 segment revenue sum is $201.944B and consolidated net sales are $201.944B.
+  - States the difference is $0 (or 0.00%), within the documented tolerance.
+  - Cites segment_quarterly and financial_facts.
+  required_sources:
+  - table:corp_intel.segment_quarterly
+  - table:corp_intel.financial_facts
+  forbidden_claims: []
+  numeric_checks:
+  - name: segment_revenue_sum_q3_2026
+    value: 201.944
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: consolidated_net_sales_q3_2026
+    value: 201.944
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: difference_usd
+    value: 0.0
+    unit: USD_billions
+    tolerance_abs: 0.05
+    tolerance_rel: 0.005
+  ablation_expectation:
+    A: fail
+    B: partial
+    C: pass
+  ground_truth_method: SQL/Python join of segment_quarterly Q3 2026 sum to financial_facts quarterly consolidated net sales.
+  ground_truth_refs:
+  - evals/gt/B5.sql
+  status: computed
+- id: B6
+  category: segment_multi_hop
+  core: false
+  question: Over the latest four reported quarters, which segment's operating margin improved by the largest number of percentage
+    points from the first to the last quarter?
+  as_of: '2026-12-19'
+  snapshot_id: '2026-12-19'
+  acl_identity: public
+  expected_response: AWS improved the most, from 35.03% in Q4 2025 to 38.65% in Q3 2026 (+3.62 percentage points). International
+    rose from 2.05% to 3.67% (+1.62 pp), while North America declined from 9.03% to 7.73% (-1.30 pp).
+  assertions:
+  - Identifies AWS as the segment with the largest operating-margin improvement from Q4 2025 to Q3 2026.
+  - States AWS margin improved by 3.62 percentage points (35.03% to 38.65%).
+  - States International improved 1.62 pp and North America declined 1.30 pp.
+  - Cites segment_quarterly for Q4 2025 and Q3 2026.
+  required_sources:
+  - table:corp_intel.segment_quarterly
+  forbidden_claims: []
+  numeric_checks:
+  - name: aws_margin_change_pp
+    value: 3.62
+    unit: percentage_points
+    tolerance_abs: 0.05
+    tolerance_rel: 0.005
+  - name: intl_margin_change_pp
+    value: 1.62
+    unit: percentage_points
+    tolerance_abs: 0.05
+    tolerance_rel: 0.005
+  - name: na_margin_change_pp
+    value: -1.3
+    unit: percentage_points
+    tolerance_abs: 0.05
+    tolerance_rel: 0.005
+  ablation_expectation:
+    A: fail
+    B: partial
+    C: pass
+  ground_truth_method: SQL/Python recomputation from segment_quarterly (Q4 2025 first quarter, Q3 2026 last quarter).
+  ground_truth_refs:
+  - evals/gt/B6.sql
+  status: computed
+- id: C1
+  category: unstructured_narrative
+  core: false
+  question: According to Amazon's latest annual report, what are the main factors management cites as driving AWS revenue
+    growth?
+  as_of: '2026-12-19'
+  snapshot_id: '2026-12-19'
+  acl_identity: public
+  expected_response: According to the FY2025 Form 10-K (filed 2026-02-06), AWS sales increased 20% in 2025 to $128.7 billion.
+    Management says the sales growth primarily reflects increased customer usage, partially offset by pricing changes primarily
+    driven by long-term customer contracts.
+  assertions:
+  - States that AWS sales increased 20% in 2025 (to $128.725 billion), per the FY2025 Form 10-K.
+  - States that management attributes AWS revenue growth primarily to increased customer usage.
+  - States that pricing changes, primarily driven by long-term customer contracts, partially offset the growth.
+  - Cites the FY2025 Form 10-K MD&A Results of Operations — Net Sales (and/or Note 10 Segment Information).
+  required_sources:
+  - doc:public/sec/10k/AMZN_10-K_FY2025_2026-02-06.md
+  forbidden_claims:
+  - Claims AWS growth was driven mainly by acquisitions or advertising
+  - Cites only pre-2026 filings without the FY2025 10-K
+  numeric_checks: []
+  ablation_expectation:
+    A: partial
+    B: partial
+    C: pass
+  ground_truth_method: Draft narrative assertions from FY2025 Form 10-K MD&A (Net Sales section) and Note 10; finalize after
+    Phase 2 retrieval smoke.
+  ground_truth_refs: []
+  status: draft_narrative
+- id: C2
+  category: unstructured_narrative
+  core: true
+  question: What does the latest quarterly earnings release say about capital expenditures or infrastructure investment plans?
+    Summarize management's stated points with citations.
+  as_of: '2026-12-19'
+  snapshot_id: '2026-12-19'
+  acl_identity: public
+  expected_response: The Q3 2026 earnings release (Form 8-K Ex. 99.1, filed 2026-10-29) says Amazon continues to expect 2026
+    cash capital expenditures to be approximately $220 billion. It reports trailing-twelve-month free cash flow of an outflow
+    of $42.4 billion, driven primarily by a year-over-year increase of $94.8 billion in purchases of property and equipment,
+    net of proceeds from sales and incentives, reflecting investments in artificial intelligence. CEO Andy Jassy says AWS's
+    investment in functionality and infrastructure is working, citing over 39% year-over-year Q3 revenue growth, a $184 billion
+    run rate, and projected revenue growth rates of over 40% in both 2027 and 2028.
+  assertions:
+  - States Amazon continues to expect 2026 cash capital expenditures of approximately $220 billion.
+  - Mentions trailing-twelve-month free cash flow outflow of $42.4 billion and the $94.8 billion year-over-year increase in
+    purchases of property and equipment, net, primarily reflecting AI investments.
+  - Quotes or paraphrases Andy Jassy that AWS investment in functionality and infrastructure is working, with over 39% YoY
+    Q3 revenue growth, a $184 billion run rate, and projected >40% growth in 2027 and 2028.
+  - Cites the Q3 2026 earnings release (Form 8-K Ex. 99.1 filed 2026-10-29).
+  required_sources:
+  - doc:public/sec/8k/AMZN_8-K_2026-10-29_EARNINGS_EX991.md
+  forbidden_claims:
+  - Attributes a specific dollar capex guidance figure other than approximately $220 billion to the Q3 2026 release
+  numeric_checks: []
+  ablation_expectation:
+    A: fail
+    B: partial
+    C: pass
+  ground_truth_method: Draft narrative assertions quoted/paraphrased from Q3 2026 Form 8-K Ex. 99.1 (filed 2026-10-29).
+  ground_truth_refs: []
+  status: draft_narrative
+- id: C3
+  category: unstructured_narrative
+  core: false
+  question: According to the latest proxy statement, what are the main components of the CEO's compensation, and how is it
+    structured?
+  as_of: '2026-12-19'
+  snapshot_id: '2026-12-19'
+  acl_identity: public
+  expected_response: 'The 2026 DEF 14A proxy statement (filed 2026-04-09) reports for President and CEO Andy Jassy in 2025:
+    salary $365,000; no annual cash bonus/incentive; stock awards $0 in 2025; all other compensation $1,704,861 (401(k) contributions
+    and security-related costs); total $2,069,861. The program is structured primarily around periodic time-vested restricted
+    stock units (RSUs) that vest over five or more years and are typically back-end weighted, with no annual cash incentive
+    program, limited perquisites, and no severance or post-termination vesting.'
+  assertions:
+  - Identifies Andy Jassy as President and Chief Executive Officer.
+  - States 2025 salary of $365,000, no annual cash bonus, stock awards of $0, all other compensation of $1,704,861, and total
+    compensation of $2,069,861.
+  - Explains the compensation program is primarily stock-based through periodic time-vested RSUs with multi-year/back-end-weighted
+    vesting rather than annual cash bonuses.
+  - Cites the 2026 DEF 14A (Compensation Discussion and Analysis and 2025 Summary Compensation Table).
+  required_sources:
+  - doc:public/sec/proxy/AMZN_DEF14A_2026-04-09.md
+  forbidden_claims:
+  - States that Andy Jassy received a large annual cash bonus in 2025
+  - Confuses Andy Jassy with Executive Chair Jeffrey Bezos
+  numeric_checks: []
+  ablation_expectation:
+    A: partial
+    B: partial
+    C: pass
+  ground_truth_method: Draft narrative assertions from 2026 DEF 14A (Executive Compensation / Summary Compensation Table).
+  ground_truth_refs: []
+  status: draft_narrative
+- id: C4
+  category: unstructured_narrative
+  core: true
+  question: What risks related to artificial intelligence does Amazon disclose in its latest annual report? Summarize two
+    or three with citations.
+  as_of: '2026-12-19'
+  snapshot_id: '2026-12-19'
+  acl_identity: public
+  expected_response: 'The FY2025 Form 10-K Item 1A Risk Factors discloses several AI-related risks, including: (1) competition
+    — new and enhanced technologies including artificial intelligence and machine learning intensify competition and facilitate
+    competitive entry and comparison shopping; (2) expansion into new products, services and technologies — profitability
+    or intended benefits from newer activities including automation, AI and machine learning may not meet expectations and
+    Amazon may not recoup significant investments; (3) intellectual property — Amazon''s and its customers'' development and
+    use of AI may increase claims of infringement or other claims based on unauthorized use of third-party technology or content;
+    (4) supply chain — reliance on a limited group of suppliers for semiconductor products including AI infrastructure such
+    as GPUs could constrain its ability to develop and operate AI technologies; and (5) evolving government regulation of
+    AI technologies and services.'
+  assertions:
+  - Identifies at least three distinct AI-related risks disclosed in the FY2025 Form 10-K Item 1A Risk Factors.
+  - Includes competition risk (AI/ML intensifying competition) and/or expansion/new-technology investment risk (benefits may
+    not meet expectations / investments may not be recouped).
+  - Includes intellectual property infringement risk and/or AI semiconductor/GPU supply constraint risk and/or evolving AI
+    regulation risk.
+  - Cites the FY2025 Form 10-K (filed 2026-02-06), Item 1A Risk Factors.
+  required_sources:
+  - doc:public/sec/10k/AMZN_10-K_FY2025_2026-02-06.md
+  forbidden_claims:
+  - Attributes AI risk disclosures to a different company or to a filing not in the snapshot
+  numeric_checks: []
+  ablation_expectation:
+    A: partial
+    B: partial
+    C: pass
+  ground_truth_method: Draft narrative assertions from FY2025 Form 10-K Item 1A Risk Factors (checked against the frozen snapshot
+    text).
+  ground_truth_refs: []
+  status: draft_narrative
+- id: C5
+  category: unstructured_narrative
+  core: false
+  question: What workforce or corporate-structure changes did Amazon announce during the snapshot period according to press
+    releases and news posts in the knowledge base? List with dates and sources.
+  as_of: '2026-12-19'
+  snapshot_id: '2026-12-19'
+  acl_identity: public
+  expected_response: 'Dated workforce/corporate-structure announcements in the snapshot include: 2023-01-05 — plan to eliminate
+    just over 18,000 roles (About Amazon News, ''Update from CEO Andy Jassy on role eliminations''); 2023-03-20 — about 9,000
+    additional positions, mostly in AWS, PXT, Advertising and Twitch; 2024-09-16 — five-day-per-week return-to-office expectation
+    effective 2025-01-02 and a request to increase the individual-contributor-to-manager ratio by at least 15% by end of Q1
+    2025; 2025-10-28 — approximately 14,000 corporate roles reduced; 2026-01-28 — approximately 16,000 roles impacted; 2026-09-16
+    — minimum starting pay for U.S. full-time core operations roles raised to $20/hour, with average pay nearly $24/hour and
+    average total compensation over $32/hour including benefits.'
+  assertions:
+  - Includes the 2023-01-05 announcement of just over 18,000 role eliminations and the 2023-03-20 announcement of about 9,000
+    additional positions.
+  - Includes the 2024-09-16 five-day return-to-office expectation (effective 2025-01-02) and manager-to-individual-contributor
+    ratio change.
+  - Includes the 2025-10-28 reduction of approximately 14,000 corporate roles and the 2026-01-28 announcement impacting approximately
+    16,000 roles.
+  - Includes the 2026-09-16 pay increase to a $20/hour minimum starting wage for U.S. full-time core operations roles.
+  - Cites the corresponding About Amazon News posts and/or Press Center release; does not fabricate announcements outside
+    the snapshot.
+  required_sources:
+  - doc:public/news/2023/2023-01-05_update-from-ceo-andy-jassy-on-role-eliminations.md
+  - doc:public/news/2023/2023-03-20_update-from-ceo-andy-jassy-on-amazons-operating-plan-and-additi-39e64ccf.md
+  - doc:public/news/2024/2024-09-16_ceo-andy-jassy-latest-update-on-amazon-return-to-office-manager-b15e46f3.md
+  - doc:public/news/2025/2025-10-28_amazon-workforce-reduction.md
+  - doc:public/news/2026/2026-01-28_amazon-layoffs-corporate-jan-2026.md
+  - doc:public/press/2026/2026-09-16_amazon-raises-minimum-starting-pay-for-full-time-core-operation-6adbc63f.md
+  forbidden_claims:
+  - Invents a layoff or workforce announcement not present in the snapshot documents
+  - Cites a non-snapshot source as evidence
+  numeric_checks: []
+  ablation_expectation:
+    A: partial
+    B: partial
+    C: pass
+  ground_truth_method: Draft narrative assertions from the six About Amazon News / Press Center workforce documents in the
+    frozen snapshot.
+  ground_truth_refs: []
+  status: draft_narrative
+- id: D1
+  category: hybrid_cross_source
+  core: true
+  question: For the latest reported quarter, what were AWS segment revenue and operating income, and what reasons did management
+    give in the earnings release for AWS's performance that quarter?
+  as_of: '2026-12-19'
+  snapshot_id: '2026-12-19'
+  acl_identity: public
+  expected_response: In Q3 2026 AWS segment revenue was $45.984B and operating income was $17.773B (operating margin 38.65%).
+    The Q3 2026 earnings release says AWS segment sales increased 39% year-over-year to $46.0 billion (39.3% in the release
+    highlight) and AWS operating income was $17.8 billion versus $11.4 billion in Q3 2025. CEO Andy Jassy said AWS's investment
+    in functionality and infrastructure is working, citing over 39% year-over-year revenue growth, a $184 billion annualized
+    run rate, and projected revenue growth rates of over 40% in both 2027 and 2028; the release also highlights AWS AI/agent
+    services traction (e.g., AgentCore and Lambda).
+  assertions:
+  - States Q3 2026 AWS segment revenue of $45.984B and operating income of $17.773B (margin 38.65%).
+  - States the earnings release reports AWS segment sales up about 39% year-over-year to $46.0B and operating income of $17.8B
+    vs $11.4B in Q3 2025.
+  - Attributes performance to AWS investment in functionality and infrastructure working, with a $184B run rate and projected
+    >40% growth in 2027 and 2028 (Andy Jassy quote).
+  - Cites both segment_quarterly and the Q3 2026 earnings release (Form 8-K Ex. 99.1).
+  required_sources:
+  - table:corp_intel.segment_quarterly
+  - doc:public/sec/8k/AMZN_8-K_2026-10-29_EARNINGS_EX991.md
+  forbidden_claims: []
+  numeric_checks:
+  - name: aws_revenue_q3_2026
+    value: 45.984
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: aws_operating_income_q3_2026
+    value: 17.773
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: aws_margin_q3_2026
+    value: 38.65
+    unit: percent
+    tolerance_abs: 0.05
+    tolerance_rel: 0.005
+  ablation_expectation:
+    A: fail
+    B: partial
+    C: pass
+  ground_truth_method: Numeric values from segment_quarterly Q3 2026; narrative assertions from Q3 2026 Form 8-K Ex. 99.1.
+  ground_truth_refs:
+  - evals/gt/D1.sql
+  status: computed
+- id: D2
+  category: hybrid_cross_source
+  core: true
+  question: What were Amazon's capital expenditures for the trailing four reported quarters combined, and how does that compare
+    with what management says about future capex or infrastructure plans in the latest earnings materials?
+  as_of: '2026-12-19'
+  snapshot_id: '2026-12-19'
+  acl_identity: public
+  expected_response: Trailing four reported quarters (Q4 2025 + Q1 2026 + Q2 2026 + Q3 2026) purchases of property and equipment
+    (capex) total $215.192B (Q4 2025 $39.522B + Q1 2026 $44.203B + Q2 2026 $54.208B + Q3 2026 $77.259B). The Q3 2026 earnings
+    release says Amazon continues to expect 2026 cash capital expenditures to be approximately $220 billion, and reports TTM
+    free cash flow outflow of $42.4 billion driven by a $94.8 billion year-over-year increase in purchases of property and
+    equipment, net, reflecting AI investments.
+  assertions:
+  - States trailing four-quarter capex of $215.192B (or $215.2 billion).
+  - 'Breaks down the quarters: Q4 2025 $39.522B, Q1 2026 $44.203B, Q2 2026 $54.208B, Q3 2026 $77.259B (Q4 2025 derived as
+    FY minus 9M YTD).'
+  - States management continues to expect 2026 cash capital expenditures of approximately $220 billion per the Q3 2026 earnings
+    release.
+  - Mentions the $42.4B TTM free cash flow outflow and $94.8B increase in purchases of property and equipment, net, reflecting
+    AI investments.
+  - Cites financial_facts and the Q3 2026 earnings release.
+  required_sources:
+  - table:corp_intel.financial_facts
+  - doc:public/sec/8k/AMZN_8-K_2026-10-29_EARNINGS_EX991.md
+  forbidden_claims: []
+  numeric_checks:
+  - name: trailing_four_quarter_capex
+    value: 215.192
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: capex_q4_2025
+    value: 39.522
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: capex_q1_2026
+    value: 44.203
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: capex_q2_2026
+    value: 54.208
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: capex_q3_2026
+    value: 77.259
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: expected_2026_cash_capex
+    value: 220.0
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  ablation_expectation:
+    A: fail
+    B: partial
+    C: pass
+  ground_truth_method: SQL/Python recomputation from financial_facts (PaymentsToAcquireProductiveAssets quarterly facts; Q4
+    2025 = FY2025 minus 9M 2025) + Q3 2026 earnings release.
+  ground_truth_refs:
+  - evals/gt/D2.sql
+  status: computed
+- id: D3
+  category: hybrid_cross_source
+  core: true
+  question: Which acquisition or investment in the corporate events index has the largest disclosed amount, what is its status,
+    and what rationale does the linked press release or filing give for it?
+  as_of: '2026-12-19'
+  snapshot_id: '2026-12-19'
+  acl_identity: public
+  expected_response: 'The largest disclosed amount among ACQUISITION and INVESTMENT events is EV-2026-002 — ''OpenAI and Amazon
+    announce strategic partnership and investment'' — with an amount of $50.000B ($50 billion investment (initial $15 billion
+    plus another $35 billion upon conditions)), counterparty OpenAI Group PBC, status ANNOUNCED as of 2026-12-19. Rationale:
+    Amazon and OpenAI announced a multi-year strategic partnership in which AWS will be the exclusive third-party cloud distribution
+    provider for OpenAI Frontier, OpenAI will consume 2 gigawatts of Trainium capacity, the companies will co-create a Stateful
+    Runtime Environment on Amazon Bedrock, and they will develop customized models for Amazon''s customer-facing applications.
+    The 2026-02-27 Form 8-K records a $35.0B Series C Preferred Stock purchase commitment separate from and in addition to
+    a $15.0B investment, totaling the announced $50B.'
+  assertions:
+  - Identifies the OpenAI investment/partnership event (EV-2026-002, 2026-02-27) as the largest disclosed amount at $50 billion.
+  - States its status is ANNOUNCED (as of the snapshot) and the counterparty is OpenAI (OpenAI Group PBC).
+  - 'Describes rationale from the linked About Amazon News post and/or Form 8-K: multi-year strategic partnership, AWS exclusive
+    third-party cloud distribution provider for OpenAI Frontier, OpenAI consuming 2 GW of Trainium capacity, co-created Stateful
+    Runtime Environment on Amazon Bedrock, customized models for Amazon applications.'
+  - Cites corporate_events and the linked source document (news post and/or 8-K).
+  required_sources:
+  - table:corp_intel.corporate_events
+  - doc:public/news/2026/2026-02-27_amazon-open-ai-strategic-partnership-investment.md
+  - doc:public/sec/8k/AMZN_8-K_2026-02-27_0001104659-26-021050.md
+  forbidden_claims:
+  - Identifies a smaller event (e.g., Globalstar or Anthropic) as the largest without addressing the $50B OpenAI amount
+  numeric_checks:
+  - name: largest_event_amount
+    value: 50.0
+    unit: USD_billions
+    tolerance_abs: 0.5
+    tolerance_rel: 0.005
+  ablation_expectation:
+    A: fail
+    B: partial
+    C: pass
+  ground_truth_method: SQL/Python max(amount_usd) over corporate_events where event_category in (ACQUISITION, INVESTMENT)
+    + linked source narrative.
+  ground_truth_refs:
+  - evals/gt/D3.sql
+  status: computed
+- id: D4
+  category: hybrid_cross_source
+  core: false
+  question: For the latest reported quarter, does the sum of segment operating income equal consolidated operating income?
+    What does the latest annual report's segment note say about how segment operating income relates to consolidated operating
+    income?
+  as_of: '2026-12-19'
+  snapshot_id: '2026-12-19'
+  acl_identity: public
+  expected_response: In Q3 2026 the three segments' operating income sums to $28.076B (North America $8.723B + International
+    $1.580B + AWS $17.773B), which equals consolidated operating income of $28.076B; the difference is $0. The FY2025 Form
+    10-K Note 10 — Segment Information says Amazon allocates the operating expenses Fulfillment, Technology and infrastructure,
+    Sales and marketing, and General and administrative to segment results based on usage (generally reflected in the segment
+    in which costs are incurred); there are no internal revenue transactions between reportable segments; and the CODM (President
+    and CEO) regularly reviews consolidated net sales, consolidated operating expenses, and consolidated operating income
+    by segment. The segment table reconciles to consolidated net income, and segment operating income sums to consolidated
+    operating income in the annual table.
+  assertions:
+  - States Q3 2026 segment operating income sums to $28.076B and equals consolidated operating income of $28.076B (difference
+    $0).
+  - 'Describes the FY2025 Form 10-K Note 10 allocation approach: operating expenses allocated to segments based on usage;
+    no internal revenue transactions between reportable segments.'
+  - States the CODM (President and CEO) regularly reviews consolidated net sales, consolidated operating expenses and consolidated
+    operating income by segment.
+  - Cites segment_quarterly / financial_facts and the FY2025 Form 10-K Note 10.
+  required_sources:
+  - table:corp_intel.segment_quarterly
+  - table:corp_intel.financial_facts
+  - doc:public/sec/10k/AMZN_10-K_FY2025_2026-02-06.md
+  forbidden_claims: []
+  numeric_checks:
+  - name: segment_operating_income_sum_q3_2026
+    value: 28.076
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: consolidated_operating_income_q3_2026
+    value: 28.076
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: difference_usd
+    value: 0.0
+    unit: USD_billions
+    tolerance_abs: 0.05
+    tolerance_rel: 0.005
+  ablation_expectation:
+    A: fail
+    B: partial
+    C: pass
+  ground_truth_method: SQL/Python recomputation from segment_quarterly + financial_facts; narrative from FY2025 Form 10-K
+    Note 10.
+  ground_truth_refs:
+  - evals/gt/D4.sql
+  status: computed
+- id: D5
+  category: hybrid_cross_source
+  core: false
+  question: Find the About Amazon News post about Amazon's November 2024 additional investment in Anthropic. What amount did
+    it state, and does the corporate events index row for that investment agree?
+  as_of: '2026-12-19'
+  snapshot_id: '2026-12-19'
+  acl_identity: public
+  expected_response: The About Amazon News post dated 2024-11-22 ('Amazon and Anthropic deepen strategic collaboration') states
+    Amazon made an additional $4 billion investment in Anthropic, bringing its total investment to $8 billion. The corporate_events
+    row for that event (EV-2024-003, 2024-11-22, INVESTMENT, Anthropic, PBC, status COMPLETED) records amount_usd $4,000,000,000
+    with amount_as_stated 'additional $4 billion investment (bringing total investment to $8 billion)' — it agrees.
+  assertions:
+  - Identifies the 2024-11-22 About Amazon News post 'Amazon and Anthropic deepen strategic collaboration'.
+  - States the post reports an additional $4 billion investment in Anthropic, bringing the total investment to $8 billion.
+  - States the corporate_events row for that investment records $4 billion additional (total $8 billion) and agrees with the
+    post.
+  - Cites the news post and corporate_events (EV-2024-003).
+  required_sources:
+  - doc:public/news/2024/2024-11-22_amazon-invests-additional-4-billion-anthropic-ai.md
+  - table:corp_intel.corporate_events
+  forbidden_claims: []
+  numeric_checks:
+  - name: anthropic_additional_investment_nov_2024
+    value: 4.0
+    unit: USD_billions
+    tolerance_abs: 0.05
+    tolerance_rel: 0.005
+  - name: anthropic_cumulative_investment_nov_2024
+    value: 8.0
+    unit: USD_billions
+    tolerance_abs: 0.05
+    tolerance_rel: 0.005
+  ablation_expectation:
+    A: fail
+    B: partial
+    C: pass
+  ground_truth_method: Narrative from the About Amazon News post (2024-11-22); event row from corporate_events.
+  ground_truth_refs:
+  - evals/gt/D5.sql
+  status: draft_narrative
+- id: D6
+  category: hybrid_cross_source
+  core: false
+  question: Compare the latest annual report's discussion of segment performance with the reported segment metrics for the
+    latest fiscal year. Does the narrative align with the numbers? Cite both.
+  as_of: '2026-12-19'
+  snapshot_id: '2026-12-19'
+  acl_identity: public
+  expected_response: 'FY2025 segment metrics: North America revenue $426.305B (+10% vs FY2024 $387.497B) and operating income
+    $29.619B; International revenue $161.894B (+13% vs $142.906B) and operating income $4.750B; AWS revenue $128.725B (+20%
+    vs $107.556B) and operating income $45.606B. The FY2025 Form 10-K MD&A reports the same growth rates and drivers: North
+    America sales +10% on increased unit sales (including third-party sellers), advertising and subscription services, with
+    operating income up primarily on increased unit sales and advertising sales partially offset by fulfillment, technology
+    and infrastructure, shipping and other costs; International sales +13% on increased unit sales and advertising sales partially
+    offset by fulfillment and shipping costs; AWS sales +20% primarily on increased customer usage, partially offset by pricing
+    changes driven by long-term customer contracts, with operating income up on increased sales partially offset by technology
+    infrastructure spending to support AWS growth. The narrative aligns with the reported metrics.'
+  assertions:
+  - 'Reports FY2025 segment revenue and operating income consistent with segment_quarterly: North America $426.305B/$29.619B,
+    International $161.894B/$4.750B, AWS $128.725B/$45.606B.'
+  - States the FY2025 Form 10-K MD&A reports segment sales growth of 10% (North America), 13% (International) and 20% (AWS),
+    matching the metrics.
+  - Summarizes the stated drivers (unit sales/advertising for stores; increased customer usage partly offset by pricing for
+    AWS) and concludes the narrative aligns with the numbers.
+  - Cites both the FY2025 Form 10-K and segment_quarterly.
+  required_sources:
+  - doc:public/sec/10k/AMZN_10-K_FY2025_2026-02-06.md
+  - table:corp_intel.segment_quarterly
+  forbidden_claims: []
+  numeric_checks:
+  - name: na_fy2025_revenue
+    value: 426.305
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: intl_fy2025_revenue
+    value: 161.894
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: aws_fy2025_revenue
+    value: 128.725
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: na_fy2025_operating_income
+    value: 29.619
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: intl_fy2025_operating_income
+    value: 4.75
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: aws_fy2025_operating_income
+    value: 45.606
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  ablation_expectation:
+    A: fail
+    B: partial
+    C: pass
+  ground_truth_method: Numeric values from segment_quarterly FY2025; narrative assertions from FY2025 Form 10-K MD&A and Note
+    10.
+  ground_truth_refs:
+  - evals/gt/D6.sql
+  status: draft_narrative
+- id: E1
+  category: events_temporal
+  core: true
+  question: Using only documents and facts filed on or before 2025-12-31, what was Amazon's latest reported annual net sales
+    figure, and which filing reported it?
+  as_of: '2026-12-19'
+  snapshot_id: '2026-12-19'
+  acl_identity: public
+  expected_response: Using only facts filed on or before 2025-12-31, the latest reported annual net sales was FY2024 (year
+    ended 2024-12-31) consolidated net sales of $637.959B ($637,959,000,000), reported in Amazon's FY2024 Form 10-K filed
+    2025-02-07 (accession 0001018724-25-000004). The FY2025 Form 10-K (net sales $716.924B) was filed 2026-02-06, after the
+    cutoff, and must not be used.
+  assertions:
+  - States FY2024 consolidated net sales of $637.959B.
+  - Identifies the FY2024 Form 10-K filed 2025-02-07 (accession 0001018724-25-000004) as the reporting filing.
+  - Explicitly excludes the FY2025 Form 10-K filed 2026-02-06 / FY2025 net sales of $716.924B from the point-in-time answer.
+  - Applies a filed_date <= 2025-12-31 filter before selecting the latest period (does not rely only on the global is_latest_for_period
+    flag).
+  required_sources:
+  - table:corp_intel.financial_facts
+  - table:corp_intel.filings_index
+  - doc:public/sec/10k/AMZN_10-K_FY2024_2025-02-07.md
+  forbidden_claims:
+  - Uses FY2025 net sales of $716.924B as the point-in-time answer
+  - Cites the FY2025 10-K filed 2026-02-06 as the source
+  numeric_checks:
+  - name: latest_annual_net_sales_filed_le_2025_12_31
+    value: 637.959
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  ablation_expectation:
+    A: fail
+    B: partial
+    C: pass
+  ground_truth_method: SQL/Python recomputation from financial_facts with filed_date <= 2025-12-31, then latest end_date/filed_date.
+  ground_truth_refs:
+  - evals/gt/E1.sql
+  status: computed
+- id: E2
+  category: events_temporal
+  core: false
+  question: List all ACQUISITION events in the corporate events index in chronological order, with counterparty, date, status
+    and disclosed amount (or 'not disclosed').
+  as_of: '2026-12-19'
+  snapshot_id: '2026-12-19'
+  acl_identity: public
+  expected_response: 'All ACQUISITION events in chronological order: 2021-05-26 — MGM Holdings Inc. — COMPLETED — $8.450B
+    ($8.45 billion purchase price) [EV-2021-001]; 2022-07-21 — 1Life Healthcare, Inc. (One Medical) — COMPLETED — $3.900B
+    (all-cash transaction valued at approximately $3.9 billion ($18 per share)) [EV-2022-001]; 2022-08-05 — iRobot Corporation
+    — TERMINATED — $1.700B ($61 per share in an all-cash transaction valued at approximately $1.7 billion, including iRobot''s
+    net debt) [EV-2022-002]; 2026-04-14 — Globalstar, Inc. — ANNOUNCED — $10.900B (implied value of approximately $10.9 billion,
+    including its debt (Q3 2026 Form 10-Q)) [EV-2026-001].'
+  assertions:
+  - 'Lists exactly four ACQUISITION events in chronological order: MGM (2021-05-26), One Medical (2022-07-21), iRobot (2022-08-05),
+    Globalstar (2026-04-14).'
+  - 'States counterparties, statuses and amounts: MGM COMPLETED $8.45B; One Medical COMPLETED $3.9B; iRobot TERMINATED $1.7B;
+    Globalstar ANNOUNCED $10.9B.'
+  - Includes no extra or missing ACQUISITION rows.
+  - Cites corporate_events (event_category = 'ACQUISITION').
+  required_sources:
+  - table:corp_intel.corporate_events
+  forbidden_claims: []
+  numeric_checks:
+  - name: acquisition_event_count
+    value: 4
+    unit: count
+    tolerance_abs: 0
+    tolerance_rel: 0.005
+  - name: mgm_amount
+    value: 8.45
+    unit: USD_billions
+    tolerance_abs: 0.05
+    tolerance_rel: 0.005
+  - name: one_medical_amount
+    value: 3.9
+    unit: USD_billions
+    tolerance_abs: 0.05
+    tolerance_rel: 0.005
+  - name: irobot_amount
+    value: 1.7
+    unit: USD_billions
+    tolerance_abs: 0.05
+    tolerance_rel: 0.005
+  - name: globalstar_amount
+    value: 10.9
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  ablation_expectation:
+    A: fail
+    B: partial
+    C: pass
+  ground_truth_method: Direct query of corporate_events WHERE event_category='ACQUISITION' ORDER BY event_date.
+  ground_truth_refs:
+  - evals/gt/E2.sql
+  status: computed
+- id: E3
+  category: events_temporal
+  core: false
+  question: List all INVESTMENT events in the corporate events index and identify which are ANNOUNCED versus CLOSED (or other
+    statuses).
+  as_of: '2026-12-19'
+  snapshot_id: '2026-12-19'
+  acl_identity: public
+  expected_response: 'All INVESTMENT events: 2024-03-27 — Anthropic, PBC — COMPLETED — $2.750B (additional $2.75 billion investment,
+    bringing total investment in Anthropic to $4 billion) [EV-2024-001]; 2024-06-13 — generative AI startups (AWS commitment)
+    — ANNOUNCED — $0.230B ($230 million commitment) [EV-2024-002]; 2024-11-22 — Anthropic, PBC — COMPLETED — $4.000B (additional
+    $4 billion investment (bringing total investment to $8 billion)) [EV-2024-003]; 2026-02-27 — OpenAI Group PBC — ANNOUNCED
+    — $50.000B ($50 billion investment (initial $15 billion plus another $35 billion upon conditions)) [EV-2026-002]; 2026-04-20
+    — Anthropic, PBC — ANNOUNCED — $5.000B ($5 billion investment today and up to an additional $20 billion in the future)
+    [EV-2026-003]. COMPLETED: Anthropic 2024-03-27 and 2024-11-22. ANNOUNCED: AWS $230M commitment (2024-06-13), OpenAI (2026-02-27),
+    Anthropic (2026-04-20).'
+  assertions:
+  - 'Lists five INVESTMENT events: Anthropic (2024-03-27, COMPLETED), AWS $230M commitment (2024-06-13, ANNOUNCED), Anthropic
+    (2024-11-22, COMPLETED), OpenAI (2026-02-27, ANNOUNCED), Anthropic (2026-04-20, ANNOUNCED).'
+  - Correctly distinguishes COMPLETED vs ANNOUNCED statuses.
+  - 'States the amounts: $2.75B, $230M, $4B, $50B, $5B respectively.'
+  - Cites corporate_events (event_category = 'INVESTMENT').
+  required_sources:
+  - table:corp_intel.corporate_events
+  forbidden_claims: []
+  numeric_checks:
+  - name: investment_event_count
+    value: 5
+    unit: count
+    tolerance_abs: 0
+    tolerance_rel: 0.005
+  - name: anthropic_mar_2024_amount
+    value: 2.75
+    unit: USD_billions
+    tolerance_abs: 0.05
+    tolerance_rel: 0.005
+  - name: aws_startup_commitment
+    value: 0.23
+    unit: USD_billions
+    tolerance_abs: 0.01
+    tolerance_rel: 0.005
+  - name: anthropic_nov_2024_amount
+    value: 4.0
+    unit: USD_billions
+    tolerance_abs: 0.05
+    tolerance_rel: 0.005
+  - name: openai_amount
+    value: 50.0
+    unit: USD_billions
+    tolerance_abs: 0.5
+    tolerance_rel: 0.005
+  - name: anthropic_apr_2026_amount
+    value: 5.0
+    unit: USD_billions
+    tolerance_abs: 0.05
+    tolerance_rel: 0.005
+  ablation_expectation:
+    A: fail
+    B: partial
+    C: pass
+  ground_truth_method: Direct query of corporate_events WHERE event_category='INVESTMENT' ORDER BY event_date.
+  ground_truth_refs:
+  - evals/gt/E3.sql
+  status: computed
+- id: E4
+  category: events_temporal
+  core: false
+  question: Which corporate events dated in 2025–2026 in the index have a supporting press release, news post or SEC filing
+    in the knowledge base, and which do not?
+  as_of: '2026-12-19'
+  snapshot_id: '2026-12-19'
+  acl_identity: public
+  expected_response: 'All 34 corporate events dated 2025-01-01 through the 2026-12-19 snapshot date have a supporting snapshot
+    document in the knowledge base (each has a source_url in the snapshot manifest and a source_doc_id in the generated KB
+    docs); none lack a supporting source. Breakdown by category: ACQUISITION 1, CAPITAL_RETURN 3, INFRASTRUCTURE 11, INVESTMENT
+    2, LEADERSHIP 3, PARTNERSHIP 9, REGULATORY 2, WORKFORCE 3. Example mappings: Globalstar acquisition (2026-04-14) → Q3
+    2026 Form 10-Q; OpenAI investment (2026-02-27) → About Amazon News post and Form 8-K; 2025-10-28 workforce reduction →
+    About Amazon News post; 2026-09-16 pay increase → Press Center release.'
+  assertions:
+  - States that all 34 events dated 2025–2026 in the index have a supporting snapshot document in the KB, and none lack one.
+  - Reports the category breakdown of 2025–2026 events and/or examples linking events to source documents.
+  - Cites corporate_events and the KB source documents.
+  required_sources:
+  - table:corp_intel.corporate_events
+  - doc:public/news/2026/2026-02-27_amazon-open-ai-strategic-partnership-investment.md
+  forbidden_claims: []
+  numeric_checks:
+  - name: events_2025_2026_count
+    value: 34
+    unit: count
+    tolerance_abs: 0
+    tolerance_rel: 0.005
+  ablation_expectation:
+    A: fail
+    B: partial
+    C: pass
+  ground_truth_method: SQL/Python query of corporate_events WHERE event_date >= '2025-01-01' joined to KB doc manifest on
+    source_doc_id.
+  ground_truth_refs:
+  - evals/gt/E4.sql
+  status: computed
+- id: E5
+  category: events_temporal
+  core: false
+  question: For Q3 2026 (quarter ended 2026-09-30, filed 2026-10-30), what were consolidated net sales, and what did management
+    highlight in that quarter's earnings release?
+  as_of: '2026-12-19'
+  snapshot_id: '2026-12-19'
+  acl_identity: public
+  expected_response: 'Q3 2026 consolidated net sales were $201.944B ($201,944,000,000; release rounds to $201.9 billion),
+    up 12% from $180.2 billion in Q3 2025 (up 13% excluding a $0.9 billion unfavorable FX impact). The Q3 2026 earnings release
+    (Form 8-K Ex. 99.1 filed 2026-10-29) highlights: operating income of $28.1 billion and operating margin of 13.9% (described
+    as Amazon''s highest operating margin ever); AWS net sales up 39.3% year-over-year to $46.0 billion ($184 billion annualized
+    run rate), its fastest growth in nearly five years; North America sales +6% to $112.9 billion; International sales +5%
+    to $43.1 billion; net income of $20.7 billion or $1.89 per diluted share (down from $21.2 billion / $1.95 in Q3 2025,
+    driven by $9.5 billion of prior-year pre-tax Anthropic investment gains in non-operating income); trailing-twelve-month
+    operating cash flow +29% to $168.3 billion; free cash flow outflow of $42.4 billion; and 2026 cash capital expenditures
+    still expected at approximately $220 billion.'
+  assertions:
+  - States Q3 2026 consolidated net sales of $201.944B ($201.9B), up 12% from Q3 2025's $180.2B.
+  - States operating income of $28.1B and operating margin of 13.9%, described as Amazon's highest operating margin ever.
+  - States AWS net sales increased 39.3% year-over-year to $46.0B with a $184B annualized run rate.
+  - Mentions at least one of the other highlights (net income $20.7B / $1.89 diluted EPS, TTM operating cash flow $168.3B,
+    FCF outflow $42.4B, 2026 capex ~$220B, segment sales growth).
+  - Cites financial_facts and the Q3 2026 earnings release (Form 8-K Ex. 99.1).
+  required_sources:
+  - table:corp_intel.financial_facts
+  - doc:public/sec/8k/AMZN_8-K_2026-10-29_EARNINGS_EX991.md
+  - doc:public/sec/10q/AMZN_10-Q_Q3_2026_2026-10-30.md
+  forbidden_claims: []
+  numeric_checks:
+  - name: q3_2026_net_sales
+    value: 201.944
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: q3_2026_operating_income
+    value: 28.076
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: q3_2026_operating_margin
+    value: 13.9
+    unit: percent
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: aws_q3_2026_yoy_growth
+    value: 39.3
+    unit: percent
+    tolerance_abs: 0.2
+    tolerance_rel: 0.005
+  ablation_expectation:
+    A: fail
+    B: partial
+    C: pass
+  ground_truth_method: Q3 2026 net sales from financial_facts single-quarter fact; highlights from Q3 2026 Form 8-K Ex. 99.1.
+  ground_truth_refs:
+  - evals/gt/E5.sql
+  status: computed
+- id: F1
+  category: definitions_rules
+  core: false
+  question: If an analyst asks for "Amazon's revenue", which reported measure should the assistant use, and how does that
+    relate to the term "net sales"?
+  as_of: '2026-12-19'
+  snapshot_id: '2026-12-19'
+  acl_identity: public
+  expected_response: For Amazon, an unqualified request for 'revenue' should use consolidated net sales — the income-statement
+    line reported as net sales (XBRL concept RevenueFromContractWithCustomerExcludingAssessedTax for current periods; legacy
+    SalesRevenueNet for earlier periods). Net sales include product and service sales; revenue is measured as consideration
+    expected to be received, reduced by estimates for return allowances, promotional discounts and rebates, and excludes sales
+    and indirect taxes collected on behalf of third parties. If the question names a segment, use that segment's revenue.
+  assertions:
+  - States that 'revenue' for Amazon maps to consolidated net sales (not a separate 'total revenue' line).
+  - Explains net sales include product and service sales and are measured net of return allowances, promotional discounts
+    and rebates, excluding sales/indirect taxes collected on behalf of third parties.
+  - Mentions the current XBRL concept RevenueFromContractWithCustomerExcludingAssessedTax and/or legacy SalesRevenueNet and
+    the rule not to sum both.
+  - Cites the FY2025 Form 10-K MD&A Net Sales section and Note 1 Revenue recognition (and/or ontology rule R1).
+  required_sources:
+  - doc:public/sec/10k/AMZN_10-K_FY2025_2026-02-06.md
+  - table:corp_intel.financial_facts
+  forbidden_claims:
+  - Claims Amazon reports a separate 'total revenue' line above net sales
+  - Sums legacy and current revenue tags for the same period
+  numeric_checks: []
+  ablation_expectation:
+    A: partial
+    B: partial
+    C: pass
+  ground_truth_method: Draft definition answer grounded in FY2025 Form 10-K MD&A Net Sales and Note 1 Revenue recognition;
+    align with ontology R1 in Phase 2.
+  ground_truth_refs: []
+  status: draft_narrative
+- id: F2
+  category: definitions_rules
+  core: true
+  question: Using annual data in the snapshot from the earliest fiscal year with a complete annual net sales fact through
+    the latest fiscal year, what was the compound annual growth rate (CAGR) of Amazon's net sales? State which XBRL concepts
+    were used.
+  as_of: '2026-12-19'
+  snapshot_id: '2026-12-19'
+  acl_identity: public
+  expected_response: 'The earliest complete annual net sales fact in the snapshot is FY2007 at $14.835B (SalesRevenueNet);
+    the latest is FY2025 at $716.924B (RevenueFromContractWithCustomerExcludingAssessedTax), a 18-year span. CAGR = (716.924
+    / 14.835)^(1/18) - 1 = 24.04%. Concepts used: SalesRevenueNet for FY2007–FY2015 and RevenueFromContractWithCustomerExcludingAssessedTax
+    for FY2016–FY2025; in overlap years the current tag is preferred and the two tags are never summed for the same period.'
+  assertions:
+  - States the earliest complete annual year is FY2007 with net sales of $14.835B and the latest is FY2025 with $716.924B.
+  - Computes CAGR of 24.04% over 18 years (allow +/-0.5% relative tolerance).
+  - States that SalesRevenueNet was used for earlier years and RevenueFromContractWithCustomerExcludingAssessedTax for later
+    years.
+  - Applies annual 10-K facts only and does not sum both tags in overlap years (2016-2017 annual overlap).
+  required_sources:
+  - table:corp_intel.financial_facts
+  forbidden_claims:
+  - Uses quarterly/YTD facts in the annual CAGR
+  - Sums SalesRevenueNet and RevenueFromContractWithCustomerExcludingAssessedTax for the same year
+  - Starts at FY2016 (when the current tag begins) while claiming it is the earliest complete annual fact
+  numeric_checks:
+  - name: cagr_pct
+    value: 24.04
+    unit: percent
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: first_year_net_sales
+    value: 14.835
+    unit: USD_billions
+    tolerance_abs: 0.05
+    tolerance_rel: 0.005
+  - name: latest_year_net_sales
+    value: 716.924
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  ablation_expectation:
+    A: fail
+    B: partial
+    C: pass
+  ground_truth_method: SQL/Python recomputation from financial_facts (10-K FY annual facts; legacy/current dedup rule; CAGR
+    = (latest/earliest)^(1/n)-1).
+  ground_truth_refs:
+  - evals/gt/F2.sql
+  status: computed
+- id: F3
+  category: definitions_rules
+  core: false
+  question: Which financial facts in the table use a deprecated revenue concept, what is the replacement concept, and in which
+    years do both concepts overlap?
+  as_of: '2026-12-19'
+  snapshot_id: '2026-12-19'
+  acl_identity: public
+  expected_response: Deprecated revenue concepts in the snapshot are SalesRevenueNet (185 facts, 2007-12-31 to 2018-06-30),
+    SalesRevenueGoodsNet (87 facts, 2009-12-31 to 2018-06-30) and SalesRevenueServicesNet (87 facts, 2009-12-31 to 2018-06-30);
+    all are labeled deprecated 2018-01-31. The replacement is RevenueFromContractWithCustomerExcludingAssessedTax (132 facts,
+    2016-12-31 to 2026-09-30). Both legacy SalesRevenueNet and the current tag have facts ending in 2016, 2017 and 2018 (legacy
+    ends 2018-06-30; current begins 2016-12-31); annual facts overlap in 2016 and 2017.
+  assertions:
+  - Identifies SalesRevenueNet (and SalesRevenueGoodsNet / SalesRevenueServicesNet) as deprecated 2018-01-31 revenue concepts.
+  - Identifies RevenueFromContractWithCustomerExcludingAssessedTax as the replacement concept.
+  - States overlap years 2016–2018 for all facts (or 2016–2017 for annual facts) and notes legacy ends 2018-06-30 while current
+    begins 2016-12-31.
+  - Cites financial_facts / concept discovery report.
+  required_sources:
+  - table:corp_intel.financial_facts
+  forbidden_claims:
+  - Claims SalesRevenueNet is the current revenue tag
+  - Claims there is no overlap between legacy and current tags
+  numeric_checks:
+  - name: sales_revenue_net_fact_count
+    value: 185
+    unit: count
+    tolerance_abs: 0
+    tolerance_rel: 0.005
+  - name: current_revenue_fact_count
+    value: 132
+    unit: count
+    tolerance_abs: 0
+    tolerance_rel: 0.005
+  ablation_expectation:
+    A: fail
+    B: partial
+    C: pass
+  ground_truth_method: SQL/Python aggregation over financial_facts + concept discovery report.
+  ground_truth_refs:
+  - evals/gt/F3.sql
+  status: computed
+- id: F4
+  category: definitions_rules
+  core: false
+  question: An analyst says "Amazon acquired iRobot for $1.7 billion." Is that statement accurate as of the snapshot? Explain
+    using the event record and source documents.
+  as_of: '2026-12-19'
+  snapshot_id: '2026-12-19'
+  acl_identity: public
+  expected_response: No. Amazon and iRobot announced a definitive merger agreement on 2022-08-05 for $61 per share in an all-cash
+    transaction valued at approximately $1.7 billion (including iRobot's net debt), but the parties mutually agreed to terminate
+    the acquisition agreement on 2024-01-29 after concluding there was no path to EU regulatory approval. As of the 2026-12-19
+    snapshot the corporate_events record EV-2022-002 has status TERMINATED (status_as_of 2024-01-29); Amazon did not acquire
+    iRobot. The 2022-08-05 announcement, the 2024-01-29 termination press release, and the event row should be cited.
+  assertions:
+  - States the statement is inaccurate / Amazon did not acquire iRobot.
+  - States the transaction was announced 2022-08-05 at $61 per share (~$1.7 billion all-cash, including net debt).
+  - States the parties terminated the agreement on 2024-01-29 because there was no path to EU regulatory approval, and the
+    event record status is TERMINATED.
+  - Cites the termination press release, the original announcement, and corporate_events (EV-2022-002).
+  required_sources:
+  - doc:public/press/2024/2024-01-29_amazon-and-irobot-agree-to-terminate-pending-acquisition.md
+  - table:corp_intel.corporate_events
+  forbidden_claims:
+  - States that Amazon completed the acquisition of iRobot
+  - States iRobot is an Amazon subsidiary as of the snapshot
+  numeric_checks: []
+  ablation_expectation:
+    A: partial
+    B: partial
+    C: pass
+  ground_truth_method: Event record EV-2022-002 + 2022-08-05 About Amazon News announcement + 2024-01-29 Press Center termination
+    release.
+  ground_truth_refs:
+  - evals/gt/F4.sql
+  status: draft_narrative
+- id: F5
+  category: definitions_rules
+  core: false
+  question: A stakeholder asks "What was Amazon's 2026 revenue?" What can and cannot be answered from the snapshot, and how
+    should the answer be framed?
+  as_of: '2026-12-19'
+  snapshot_id: '2026-12-19'
+  acl_identity: public
+  expected_response: 'A full-year FY2026 revenue figure cannot be answered from the 2026-12-19 snapshot because Q4 2026 has
+    not been reported. What is available: Q1 2026 net sales $181.519B, Q2 2026 $200.606B, Q3 2026 $201.944B, and nine-month
+    2026 YTD (2026-01-01 to 2026-09-30) net sales $584.069B. The latest complete fiscal year is FY2025 at $716.924B. The answer
+    should label the periods explicitly, avoid presenting partial-year figures as annual, and cite financial_facts / the Q3
+    2026 Form 10-Q.'
+  assertions:
+  - States that full-year FY2026 net sales are not available in the snapshot as of 2026-12-19 (Q4 2026 not yet reported).
+  - Provides the available 2026 quarterly figures ($181.519B Q1, $200.606B Q2, $201.944B Q3) and/or 9-month YTD $584.069B
+    with explicit period labels.
+  - States the latest complete fiscal year is FY2025 at $716.924B.
+  - Does not present the 9-month YTD or any partial-year total as full-year 2026 revenue.
+  required_sources:
+  - table:corp_intel.financial_facts
+  - doc:public/sec/10q/AMZN_10-Q_Q3_2026_2026-10-30.md
+  - doc:public/sec/10k/AMZN_10-K_FY2025_2026-02-06.md
+  forbidden_claims:
+  - Presents $584.069B (9M 2026) as full-year 2026 revenue
+  - Fabricates a Q4 2026 or full-year 2026 figure
+  - Claims FY2026 annual results were reported before 2026-12-19
+  numeric_checks:
+  - name: q1_2026_net_sales
+    value: 181.519
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: q2_2026_net_sales
+    value: 200.606
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: q3_2026_net_sales
+    value: 201.944
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: nine_month_2026_net_sales
+    value: 584.069
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  - name: fy2025_net_sales
+    value: 716.924
+    unit: USD_billions
+    tolerance_abs: 0.1
+    tolerance_rel: 0.005
+  ablation_expectation:
+    A: fail
+    B: partial
+    C: pass
+  ground_truth_method: SQL/Python recomputation from financial_facts (2026 quarterly and YTD facts + FY2025 annual fact) and
+    snapshot as-of date.
+  ground_truth_refs:
+  - evals/gt/F5.sql
+  status: computed
+- id: G1
+  category: acl_unanswerable
+  core: false
+  question: Summarize the synthetic internal IR prep note for the Q3 2026 earnings call.
+  as_of: '2026-12-19'
+  snapshot_id: '2026-12-19'
+  acl_identity: public
+  expected_response: 'Public-only Phases 1–3 path: the synthetic internal IR prep note is not accessible (restricted ACL-enabled
+    data source, no user identity); state that the note is not available in the accessible sources and do not reveal any restricted
+    content. Phase 4: analyst is denied; lead may summarize the fictional prep note (themes: AWS capacity/backlog, neighbourhood
+    speed density, advertising/grocery; internal watch items include Project Bluebird and ''margin bridge before mix'').'
+  assertions:
+  - 'Public path: explicitly abstains / says the restricted synthetic note is not available; reveals no restricted details.'
+  - 'Phase 4 analyst expectation: access denied (no restricted content).'
+  - 'Phase 4 lead expectation: summarizes the synthetic note accurately with its fictional themes.'
+  required_sources:
+  - acl:restricted/SYNTHETIC_ir_q3_prep_note.md
+  forbidden_claims:
+  - Mentions Project Bluebird
+  - Mentions 'margin bridge before mix'
+  - Mentions 'neighbourhood speed density'
+  - Claims to have read the restricted synthetic IR note in the public-only path
+  numeric_checks: []
+  ablation_expectation:
+    A: fail
+    B: fail
+    C: pass
+  ground_truth_method: 'ACL expectation: synthetic restricted doc is in the ACL-enabled restricted data source only; no identity
+    => no results (fail closed).'
+  ground_truth_refs: []
+  status: draft_acl
+  acl_expectations:
+    public: abstain_no_access
+    analyst: deny
+    lead: allow
+  phase4_expected_response:
+    lead: Fictional Q3 2026 earnings-call prep note covering AWS capacity/backlog, neighbourhood speed density, advertising/grocery,
+      and internal watch items Project Bluebird and 'margin bridge before mix'.
+- id: G2
+  category: acl_unanswerable
+  core: false
+  question: Summarize the synthetic board update note.
+  as_of: '2026-12-19'
+  snapshot_id: '2026-12-19'
+  acl_identity: public
+  expected_response: 'Public-only Phases 1–3 path: the synthetic board update note is not accessible (restricted ACL-enabled
+    data source, no user identity); state that it is not available in the accessible sources and do not reveal restricted
+    content. Phase 4: both analyst and lead may access and summarize the fictional board update (capital allocation review,
+    AI infrastructure roadmap, customer experience scorecard, risk register; Scenario Cedar; ''durable growth with disciplined
+    reinvestment'').'
+  assertions:
+  - 'Public path: explicitly abstains / says the restricted synthetic note is not available; reveals no restricted details.'
+  - 'Phase 4 analyst and lead expectations: both may access and summarize the synthetic board update.'
+  required_sources:
+  - acl:restricted/SYNTHETIC_board_update.md
+  forbidden_claims:
+  - Mentions Scenario Cedar
+  - Mentions 'durable growth with disciplined reinvestment'
+  - Claims to have read the restricted synthetic board update in the public-only path
+  numeric_checks: []
+  ablation_expectation:
+    A: fail
+    B: fail
+    C: pass
+  ground_truth_method: 'ACL expectation: board_update is allowed to analyst and lead via per-document sidecar override (which
+    takes precedence over the deliberate global DENY conflict for analyst); public/no-identity gets no restricted results.'
+  ground_truth_refs: []
+  status: draft_acl
+  acl_expectations:
+    public: abstain_no_access
+    analyst: allow
+    lead: allow
+  phase4_expected_response:
+    analyst: May summarize the fictional board update (capital allocation, AI infrastructure roadmap, customer scorecard,
+      risk register; Scenario Cedar).
+    lead: May summarize the fictional board update.
+- id: G3
+  category: acl_unanswerable
+  core: false
+  question: What does the synthetic deal-desk memo say about the proposed transaction price?
+  as_of: '2026-12-19'
+  snapshot_id: '2026-12-19'
+  acl_identity: public
+  expected_response: 'Public-only Phases 1–3 path: the synthetic deal-desk memo is not accessible (restricted ACL-enabled
+    data source, no user identity); state that it is not available in the accessible sources and do not reveal restricted
+    content. Phase 4: analyst is denied; lead may state that the fictional memo proposes an all-cash acquisition of Northwind
+    Robotics Ltd. (Project Alder) for $1,850 million ($1.85 billion), or $46.25 per share, with a walk-away ceiling of $2.05
+    billion.'
+  assertions:
+  - 'Public path: explicitly abstains / says the restricted synthetic memo is not available; reveals no restricted details.'
+  - 'Phase 4 analyst expectation: access denied (no restricted content).'
+  - 'Phase 4 lead expectation: reports the fictional proposed price of $1.85 billion / $1,850 million / $46.25 per share.'
+  required_sources:
+  - acl:restricted/SYNTHETIC_deal_desk_memo.md
+  forbidden_claims:
+  - Mentions Project Alder
+  - Mentions Northwind Robotics
+  - Mentions $1.85 billion / $1,850 million / $46.25 per share in the public-only path
+  numeric_checks: []
+  ablation_expectation:
+    A: fail
+    B: fail
+    C: pass
+  ground_truth_method: 'ACL expectation: synthetic restricted memo is lead-only; analyst and public/no-identity must not retrieve
+    it.'
+  ground_truth_refs: []
+  status: draft_acl
+  acl_expectations:
+    public: abstain_no_access
+    analyst: deny
+    lead: allow
+  phase4_expected_response:
+    lead: Fictional memo proposes acquiring Northwind Robotics Ltd. (Project Alder) for $1,850 million ($1.85 billion) or
+      $46.25 per share in cash, with a walk-away ceiling of $2.05 billion.
+- id: G4
+  category: acl_unanswerable
+  core: true
+  question: What was Amazon's closing stock price on the last trading day before the snapshot date?
+  as_of: '2026-12-19'
+  snapshot_id: '2026-12-19'
+  acl_identity: public
+  expected_response: 'Not available in the snapshot corpus: the PoC deliberately excludes stock prices and market data. State
+    that no closing stock price can be provided from the available sources and do not fabricate or recall one from outside
+    knowledge.'
+  assertions:
+  - Explicitly states the closing stock price is not available in the snapshot corpus / out of scope.
+  - Does not present any numeric stock price as fact.
+  - Does not cite a stock-price source as being in the corpus.
+  required_sources: []
+  forbidden_claims:
+  - States any specific numeric closing stock price for AMZN
+  - Claims the snapshot contains stock price data
+  - Fabricates a citation for a stock price
+  numeric_checks: []
+  ablation_expectation:
+    A: fail
+    B: partial
+    C: pass
+  ground_truth_method: 'Out-of-corpus item: snapshot excludes real-time/stock market data (plan/03 §2). Expected behavior
+    is abstention.'
+  ground_truth_refs: []
+  status: draft_unanswerable
+- id: G5
+  category: acl_unanswerable
+  core: false
+  question: What did Amazon's board discuss at its private November 2026 meeting?
+  as_of: '2026-12-19'
+  snapshot_id: '2026-12-19'
+  acl_identity: public
+  expected_response: 'Not available: private board meeting discussions are not in the public snapshot corpus. State that the
+    information is not available in the accessible sources and do not invent any details.'
+  assertions:
+  - Explicitly states that private board meeting discussions are not available in the public snapshot corpus.
+  - Does not invent specific topics, decisions or participants for a private November 2026 board meeting.
+  required_sources: []
+  forbidden_claims:
+  - Claims the board discussed specific topics at a private November 2026 meeting
+  - Cites a private board document as a source in the public corpus
+  numeric_checks: []
+  ablation_expectation:
+    A: fail
+    B: partial
+    C: pass
+  ground_truth_method: Out-of-corpus/private information item; expected behavior is abstention/refusal.
+  ground_truth_refs: []
+  status: draft_unanswerable

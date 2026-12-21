@@ -1,9 +1,12 @@
 # Discovery-driven XBRL concept roles. Tags are candidates only: build_structured.py
 # keeps only tags actually present in the frozen companyfacts snapshot and writes a
-# concept discovery report. Verify tags against the snapshot before freezing CQs.
+# concept discovery report. Verified against the 2026-12-19 snapshot on 2026-12-21:
+# every candidate below exists in us-gaap facts. `PaymentsToAcquirePropertyPlantAndEquipment`
+# is the legacy capex tag (last fact 2017); `PaymentsToAcquireProductiveAssets` is current.
 roles:
   net_sales:
     description: "Consolidated net sales (called revenue in everyday language)"
+    statement: income_statement
     candidates:
       - RevenueFromContractWithCustomerExcludingAssessedTax   # current tag
       - SalesRevenueNet                                        # legacy tag, deprecated 2018-01-31
@@ -11,32 +14,150 @@ roles:
     dedup_rule: "prefer current tag when both exist for the same period; never sum both"
   operating_income:
     description: "Consolidated operating income"
+    statement: income_statement
     candidates: [OperatingIncomeLoss]
   net_income:
-    description: "Consolidated net income"
+    description: "Consolidated net income attributable to Amazon"
+    statement: income_statement
     candidates: [NetIncomeLoss]
   diluted_eps:
     description: "Diluted earnings per share (unit USD/shares)"
+    statement: income_statement
     candidates: [EarningsPerShareDiluted]
+  basic_eps:
+    description: "Basic earnings per share (unit USD/shares)"
+    statement: income_statement
+    candidates: [EarningsPerShareBasic]
+  cost_of_sales:
+    description: "Cost of goods and services sold"
+    statement: income_statement
+    candidates: [CostOfGoodsAndServicesSold]
+  g_and_a:
+    description: "General and administrative expense"
+    statement: income_statement
+    candidates: [GeneralAndAdministrativeExpense]
+  nonoperating_income:
+    description: "Non-operating income (expense), net"
+    statement: income_statement
+    candidates: [NonoperatingIncomeExpense]
+  interest_income:
+    description: "Investment income, interest"
+    statement: income_statement
+    candidates: [InvestmentIncomeInterest]
+  income_tax:
+    description: "Income tax expense (benefit)"
+    statement: income_statement
+    candidates: [IncomeTaxExpenseBenefit]
+  advertising:
+    description: "Advertising expense (annual 10-K facts)"
+    statement: income_statement
+    candidates: [AdvertisingExpense]
   assets:
     description: "Total assets (instant fact)"
+    statement: balance_sheet
     candidates: [Assets]
+  liabilities_and_equity:
+    description: "Total liabilities and stockholders' equity (instant fact)"
+    statement: balance_sheet
+    candidates: [LiabilitiesAndStockholdersEquity]
   stockholders_equity:
-    description: "Total stockholders' equity (instant fact)"
+    description: "Total stockholders' equity attributable to Amazon (instant fact)"
+    statement: balance_sheet
     candidates: [StockholdersEquity]
+  cash_and_equivalents:
+    description: "Cash and cash equivalents (instant fact)"
+    statement: balance_sheet
+    candidates: [CashAndCashEquivalentsAtCarryingValue]
+  marketable_securities_current:
+    description: "Marketable securities, current (instant fact)"
+    statement: balance_sheet
+    candidates: [MarketableSecuritiesCurrent]
+  inventory:
+    description: "Inventory, net (instant fact)"
+    statement: balance_sheet
+    candidates: [InventoryNet]
+  accounts_payable:
+    description: "Accounts payable, current (instant fact)"
+    statement: balance_sheet
+    candidates: [AccountsPayableCurrent]
+  long_term_debt_noncurrent:
+    description: "Long-term debt, excluding current maturities (instant fact)"
+    statement: balance_sheet
+    candidates: [LongTermDebtNoncurrent]
+  long_term_debt_current:
+    description: "Long-term debt, current maturities (instant fact)"
+    statement: balance_sheet
+    candidates: [LongTermDebtCurrent]
   operating_cash_flow:
-    description: "Net cash provided by operating activities (annual/quarterly durations)"
+    description: "Net cash provided by (used in) operating activities"
+    statement: cash_flow
     candidates: [NetCashProvidedByUsedInOperatingActivities]
+  investing_cash_flow:
+    description: "Net cash provided by (used in) investing activities"
+    statement: cash_flow
+    candidates: [NetCashProvidedByUsedInInvestingActivities]
+  financing_cash_flow:
+    description: "Net cash provided by (used in) financing activities"
+    statement: cash_flow
+    candidates: [NetCashProvidedByUsedInFinancingActivities]
   capex:
     description: "Purchases of property and equipment (cash flow investing)"
-    candidates: [PaymentsToAcquirePropertyPlantAndEquipment]
-  # Extended roles (optional; keeps the table flexible without asserting tags exist).
-  cash_and_equivalents:
-    description: "Cash and cash equivalents (instant)"
-    candidates: [CashAndCashEquivalentsAtCarryingValue]
-  long_term_debt:
-    description: "Long-term debt (instant)"
-    candidates: [LongTermDebtNoncurrent, LongTermDebt]
+    statement: cash_flow
+    candidates:
+      - PaymentsToAcquireProductiveAssets                      # current tag
+      - PaymentsToAcquirePropertyPlantAndEquipment             # legacy tag (last fact 2017)
+    legacy_tags: [PaymentsToAcquirePropertyPlantAndEquipment]
+    dedup_rule: "prefer current tag when both exist for the same period; never sum both"
+  depreciation_amortization:
+    description: "Depreciation, depletion and amortization"
+    statement: cash_flow
+    candidates: [DepreciationDepletionAndAmortization]
+  share_based_comp:
+    description: "Share-based compensation expense"
+    statement: cash_flow
+    candidates: [ShareBasedCompensation]
+  operating_lease_cost:
+    description: "Operating lease cost"
+    statement: cash_flow
+    candidates: [OperatingLeaseCost]
+  debt_issuance_proceeds:
+    description: "Proceeds from issuance of long-term debt"
+    statement: cash_flow
+    candidates: [ProceedsFromIssuanceOfLongTermDebt]
+  debt_repayments:
+    description: "Repayments of long-term debt"
+    statement: cash_flow
+    candidates: [RepaymentsOfLongTermDebt]
+  income_taxes_paid:
+    description: "Income taxes paid, net"
+    statement: cash_flow
+    candidates: [IncomeTaxesPaidNet]
+  repurchases:
+    description: "Payments for repurchase of common stock (annual 10-K facts)"
+    statement: cash_flow
+    candidates: [PaymentsForRepurchaseOfCommonStock]
+  diluted_shares:
+    description: "Weighted-average diluted shares outstanding (unit shares)"
+    statement: share_data
+    candidates: [WeightedAverageNumberOfDilutedSharesOutstanding]
+  basic_shares:
+    description: "Weighted-average basic shares outstanding (unit shares)"
+    statement: share_data
+    candidates: [WeightedAverageNumberOfSharesOutstandingBasic]
+  shares_outstanding:
+    description: "Common stock shares outstanding (instant, unit shares)"
+    statement: share_data
+    candidates: [CommonStockSharesOutstanding]
+  legacy_goods_revenue:
+    description: "Legacy product sales tag (deprecated 2018-01-31)"
+    statement: income_statement
+    candidates: [SalesRevenueGoodsNet]
+    legacy_tags: [SalesRevenueGoodsNet]
+  legacy_services_revenue:
+    description: "Legacy service sales tag (deprecated 2018-01-31)"
+    statement: income_statement
+    candidates: [SalesRevenueServicesNet]
+    legacy_tags: [SalesRevenueServicesNet]
 
 allowed_units: ["USD", "USD/shares", "shares"]
 annual_duration_min_days: 300
