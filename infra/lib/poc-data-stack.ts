@@ -25,6 +25,11 @@ import { Construct } from 'constructs';
  *
  * Physical resource names keep the corp-intel-poc- prefix so the read-only MCP
  * policy (scoped to corp-intel-poc-* resources) matches them.
+ *
+ * AWS Context docs referenced by this stack:
+ * - AWS-native structured sources: https://docs.aws.amazon.com/context/latest/userguide/aws-native-structured-sources.html
+ * - Glue Data Catalog source: https://docs.aws.amazon.com/context/latest/userguide/glue-data-catalog-source.html
+ * - Aurora, Redshift and RDS sources: https://docs.aws.amazon.com/context/latest/userguide/aurora-redshift-rds-source.html
  */
 export class PocDataStack extends Stack {
   constructor(scope: Construct, id: string, props: StackProps = {}) {
