@@ -61,7 +61,7 @@ Expected local results (snapshot `2026-12-19`):
 | financial_facts | 8,005 rows, 38 concepts |
 | filings_index | 61 rows |
 | segment_quarterly | 33 rows (8 quarters + 3 annual periods x 3 segments) |
-| corporate_events | 59 rows across 8 categories |
+| corporate_events | 59 rows across 9 populated categories (8 plan categories + `FINANCING`; `CAPITAL_RETURN` is allowed but has 0 rows) |
 | KB documents | 109 (106 public + 3 synthetic restricted) |
 
 ## 3. AWS lifecycle (explicit approval required)
@@ -134,13 +134,20 @@ After `make publish`, confirm `data_quality_report.md` passes with no ACL placeh
   11 periods (0 delta); margin arithmetic is recomputed on every row.
 - ACQUISITION has 4 events (MGM, One Medical, iRobot, Globalstar) vs the plan's suggested 8-12:
   only four named transactions are documented in the frozen snapshot; none were fabricated.
-- `global-acl.json` is uploaded under `restricted/` as planned. If ingestion stats show it was
-  scanned as an extra document, move it to a non-ingested prefix (for example `acl/`) in
-  `config/sources.yaml` and the CDK data source configuration, then re-sync.
+  Debt/credit events (term loan, revolving credit, note redemption, delayed-draw term loan,
+  convertible notes) use an added `FINANCING` category; the AWS $230M startup credits program
+  is `OTHER`. `CAPITAL_RETURN` remains in the enum but has no rows (no dividends/buybacks in
+  the snapshot).
+- `global-acl.json` and metadata sidecars live under `restricted/` and `public/` respectively,
+  but Managed KB ingestion does not count them as documents: verified ingestion scans
+  106 public + 3 restricted documents (109 total, matching the KB manifest) with 0 failures.
 - After CDK deploy, verify the Glue connection is schema version 2 and `READY`:
   `aws glue get-connection --name corp-intel-poc-dynamodb --query 'Connection.[ConnectionSchemaVersion,Status]'`.
   AWS Glue sets the schema version; CFN does not expose it as an input.
 - Glue catalog discovery is still `OPTED_OUT` in the target account; opt-in is an account-level
   change requiring approval before Phase 2 structured ingestion.
+- Segment rows carry `verified_by` = automated cross-check + agent review only; human
+  reviewer initials/date sign-off is still pending and is required before the Phase 3 freeze
+  of the golden set.
 - Public press releases fetched into untracked KB docs include public media contact emails;
   these are not tracked. Run `make hygiene` before every commit.
