@@ -2,8 +2,9 @@
 #
 # Only links that match this allowlist are accepted by scripts/context_provision.py.
 # Everything else is dropped from the proposal (column links) or rejected with a
-# recorded reason (table links). Decisions and evidence are recorded in
-# context/grounding_decisions.md.
+# recorded reason (table links); per-run decisions stay in untracked artifacts/phase2/.
+# corporate_events is listed for when AWS Context grounds federated DynamoDB tables;
+# currently it gets no ONTOLOGY_GROUNDING proposal and is served via agentic retrieval.
 version: 1
 snapshot_id: "2026-12-19"
 
