@@ -1487,8 +1487,9 @@ SELECT 'FY2025', value FROM corp_intel.financial_facts
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Build draft golden set + ground truth SQL")
+    parser = argparse.ArgumentParser(description="Build golden set + ground truth SQL")
     parser.add_argument("--out", default=str(EVALS / "golden_set.yaml"))
+    parser.add_argument("--freeze", action="store_true", help="write frozen v1.0 header/status (no question or ground-truth edits)")
     args = parser.parse_args(argv)
 
     cqs, sql, meta_extra = build()
@@ -1501,20 +1502,29 @@ def main(argv: list[str] | None = None) -> int:
         write_text(GT_DIR / f"{cid}.sql", statement)
 
     golden_path = Path(args.out)
-    header = (
-        "# ACIA golden set - Phase 1 DRAFT (v0.1).\n"
-        "# Numeric entries are computed from the frozen 2026-12-19 snapshot; narrative assertions\n"
-        "# are drafted with citations and are finalized in Phase 2 before the Phase 3 freeze.\n"
-        "# ACL items use logical roles/placeholders only; no real emails.\n"
-    )
+    if args.freeze:
+        header = (
+            "# ACIA golden set - FROZEN v1.0 (Phase 3).\n"
+            "# Numeric entries are computed from the frozen 2026-12-19 snapshot; narrative assertions\n"
+            "# cite snapshot documents. Frozen unchanged after Phase 2 smoke runs; factual corrections\n"
+            "# require a version bump. ACL items use logical roles/placeholders only; no real emails.\n"
+        )
+    else:
+        header = (
+            "# ACIA golden set - Phase 1 DRAFT (v0.1).\n"
+            "# Numeric entries are computed from the frozen 2026-12-19 snapshot; narrative assertions\n"
+            "# are drafted with citations and are finalized in Phase 2 before the Phase 3 freeze.\n"
+            "# ACL items use logical roles/placeholders only; no real emails.\n"
+        )
     body = yaml.safe_dump(cqs, sort_keys=False, allow_unicode=True, width=120)
     write_text(golden_path, header + body)
 
     manifest = load_manifest("2026-12-19") or {}
     meta = {
-        "golden_set_version": "0.1-draft",
-        "status": "draft_phase1",
+        "golden_set_version": "1.0" if args.freeze else "0.1-draft",
+        "status": "frozen_phase3" if args.freeze else "draft_phase1",
         "generated_at": utc_now(),
+        "frozen_at": utc_now() if args.freeze else None,
         "snapshot_id": "2026-12-19",
         "as_of": "2026-12-19",
         "snapshot_manifest_hash": manifest.get("manifest_hash"),
@@ -1525,7 +1535,11 @@ def main(argv: list[str] | None = None) -> int:
         "sql_files": sorted(p.name for p in GT_DIR.glob("*.sql")),
         "sql_verification": {k: {"ok": v["ok"], "row_count": v["row_count"]} for k, v in meta_extra["sql_results"].items()},
         "notes": [
-            "Draft only: freeze after Phase 2 smoke runs; version bump required for factual corrections.",
+            (
+                "Frozen v1.0 before Phase 3 evaluation: no question, assertion, numeric or ground-truth changes after Phase 2 smoke; factual corrections require a version bump."
+                if args.freeze
+                else "Draft only: freeze after Phase 2 smoke runs; version bump required for factual corrections."
+            ),
             "Q4 2025 consolidated net sales and capex are derived as FY annual fact minus 9-month YTD fact (no standalone Q4 XBRL fact in companyfacts).",
             "Point-in-time E1 filters filed_date <= cutoff before selecting the latest period; the global is_latest_for_period flag alone is insufficient for point-in-time queries.",
             "is_annual_duration includes trailing-twelve-month 365-day facts from 10-Qs; FY queries should also filter form='10-K' and fiscal_period='FY'.",
@@ -1533,6 +1547,8 @@ def main(argv: list[str] | None = None) -> int:
             "Financing events (term loan, revolving credit, note redemption, delayed-draw term loan, convertible notes) use the FINANCING category; the AWS $230M startup credits commitment uses OTHER. INVESTMENT contains only Anthropic and OpenAI investments.",
         ],
     }
+    if meta["frozen_at"] is None:
+        meta.pop("frozen_at")
     write_text(EVALS / "golden_set_meta.yaml", yaml.safe_dump(meta, sort_keys=False, allow_unicode=True, width=120))
     write_json(ARTIFACTS / "golden_set_meta.json", meta)
     write_json(ARTIFACTS / "ground_truth_computation.json", meta_extra)
