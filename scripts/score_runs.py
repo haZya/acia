@@ -760,6 +760,10 @@ def aggregate_group(runs: list[dict[str, Any]], *, view: str = "all_attempts") -
         "runs_total": len(runs),
         "runs_completed": len(completed_runs),
         "completed_rate": round(len(completed_runs) / len(runs), 4) if runs else None,
+        "judge_correctness_runs": sum(1 for r in base if r.get("correctness_gt") is not None),
+        "judge_coverage": round(
+            sum(1 for r in base if r.get("correctness_gt") is not None) / len(base), 4
+        ) if base else None,
         "correctness_gt": _mean(_metric_for_view(runs, "correctness_gt", all_attempts=all_attempts)),
         "goal_success": _mean(_metric_for_view(runs, "goal_success", all_attempts=all_attempts)),
         "faithfulness": _mean(_metric_for_view(runs, "faithfulness", all_attempts=all_attempts)),

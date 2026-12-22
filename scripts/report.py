@@ -213,6 +213,13 @@ def build_report(run_id: str, summary: dict[str, Any]) -> str:
             f"{_num(h.get('p50_latency_ms'), 0)} / {_num(h.get('p95_latency_ms'), 0)} | {_money(h.get('avg_est_cost_usd'))} |"
         )
     lines.append("")
+    judge_coverage = ", ".join(
+        f"{arm} {(((summary.get('headline') or {}).get(arm) or {}).get('all_attempts', {}) or {}).get('judge_correctness_runs', 0)}/{(((summary.get('headline') or {}).get(arm) or {}).get('all_attempts', {}) or {}).get('runs_total', 0)}"
+        for arm in arms
+    )
+    lines.append(f"AgentCore Correctness judge coverage (all-attempts view): {judge_coverage}.")
+    lines.append("Judge metrics are averaged over scored sessions only; sessions with platform/judge errors are")
+    lines.append("reported as failures in the all-attempts view for deterministic metrics and excluded from judge means.")
     lines.append("Notes: `n/a` means no applicable runs or AgentCore judge scores were available. Citation validity")
     lines.append("checks cited URLs/doc ids/file names/table names/accessions/filing references against the frozen")
     lines.append("snapshot manifest and KB document metadata; invalid citations are listed in `results.csv`.")
@@ -290,7 +297,9 @@ def build_report(run_id: str, summary: dict[str, Any]) -> str:
     lines.append("")
     lines.append("All costs are **estimates** from `config/pricing.yaml` (token rates for the configured model,")
     lines.append("gateway invocations, Managed KB retrieval calls, Context agent-unit estimate, and a lower-bound")
-    lines.append("Runtime session estimate assuming 1 vCPU + 2 GB). They are not invoices.")
+    lines.append("Runtime session estimate assuming 1 vCPU + 2 GB). They are not invoices. Context agent-unit")
+    lines.append("estimates may be covered by the 3,750-unit Context trial if still available; the cost column")
+    lines.append("shows the estimate without the free trial.")
     lines.append("")
     lines.append("| Arm | Total est. cost | Cost/CQ | Correctness >= 0.75 runs | Cost/correct answer | GoalSuccessRate=1 runs | Cost/goal success | Context agent-unit estimate (avg/run) |")
     lines.append("|---|---|---|---|---|---|---|---|")
