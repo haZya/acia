@@ -533,6 +533,13 @@ class FakeContextClient:
         self.calls.append("search_agent_context")
         if self.instructions_text is not None and "retrieval instruction" in query.lower():
             return {"items": [{"nodeId": "https://ontology.context.aws.dev/retrievalInstruction:default", "entityType": "NODE", "score": 1.0, "properties": {"retrievalInstructionText": {"stringValue": self.instructions_text}}}]}
+        # Structured table nodes are visible once the context has been created
+        # with the structured connection mappings.
+        for ac in self.agent_contexts.values():
+            conn_ids = {m["connectionId"] for m in ac.get("connectionMappings", [])}
+            if len(conn_ids) >= 2 and any(tok in query.lower() for tok in ("financial_facts", "filings_index", "segment_quarterly", "corporate-events")):
+                name = query
+                return {"items": [{"nodeId": f"s3Table:{name}", "entityType": "NODE", "score": 1.0, "properties": {"nodeType": {"stringValue": "AWS::CONTEXT::TABLE"}, "name": {"stringValue": name}}}]}
         return {"items": []}
 
     def create_change_set(self, agentContextId, operations, **kw):

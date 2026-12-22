@@ -797,6 +797,7 @@ class ContextProvisioner:
         task_timeout: float = 600.0,
         connection_timeout: float = 300.0,
         agent_context_timeout: float = 600.0,
+        table_ingest_timeout: float = 300.0,
         s3tables_scope_mode: str = "catalog",
         hold_direct_changes: bool = False,
         glue_client=None,
@@ -817,6 +818,7 @@ class ContextProvisioner:
         self.task_timeout = task_timeout
         self.connection_timeout = connection_timeout
         self.agent_context_timeout = agent_context_timeout
+        self.table_ingest_timeout = table_ingest_timeout
         self.s3tables_scope_mode = s3tables_scope_mode
         self.hold_direct_changes = hold_direct_changes
         self.state = load_state(state_path)
@@ -1111,44 +1113,99 @@ class ContextProvisioner:
             conn_ids[key] = conn_id
         return {"ontology_id": ontology["id"], "connections": conn_ids}
 
-    def build_mappings(self, ontology_id: str, connection_ids: dict[str, str]) -> list[dict[str, Any]]:
+    def build_mappings(self, ontology_id: str, connection_ids: dict[str, str], *, include_custom: bool = True) -> list[dict[str, Any]]:
         data = BUILTIN_ONTOLOGY_ARNS["data"].format(region=self.region)
         enterprise = BUILTIN_ONTOLOGY_ARNS["enterprise"].format(region=self.region)
         business = BUILTIN_ONTOLOGY_ARNS["business_process"].format(region=self.region)
+        kb_ontologies = [{"ontologyId": enterprise}, {"ontologyId": business}]
+        if include_custom:
+            # Custom ontology first within the KB mapping's ontologies.
+            kb_ontologies.insert(0, {"ontologyId": ontology_id})
         return [
             {"connectionId": connection_ids["s3tables"], "ontologyMappings": [{"ontologyId": data}]},
             {"connectionId": connection_ids["dynamodb"], "ontologyMappings": [{"ontologyId": data}]},
-            {
-                "connectionId": connection_ids["kb"],
-                "ontologyMappings": [
-                    {"ontologyId": ontology_id},
-                    {"ontologyId": enterprise},
-                    {"ontologyId": business},
-                ],
-            },
+            {"connectionId": connection_ids["kb"], "ontologyMappings": kb_ontologies},
         ]
+
+    STRUCTURED_TABLE_TOKENS = (
+        "financial_facts",
+        "filings_index",
+        "segment_quarterly",
+        "corp-intel-poc-corporate-events",
+    )
+
+    def _tables_ready(self, ac_id: str) -> bool:
+        """True when all four structured tables are visible in the Agent Context."""
+        for token in self.STRUCTURED_TABLE_TOKENS:
+            try:
+                resp = self.client.search_agent_context(
+                    agentContextId=ac_id, query=token, searchType="KEYWORD", maxResults=20
+                )
+            except Exception:  # noqa: BLE001
+                return False
+            found = False
+            for item in resp.get("items") or []:
+                props = item.get("properties") or {}
+                node_type = flatten_property_value(props.get("nodeType"))
+                name = str(flatten_property_value(props.get("name")) or "")
+                if node_type == "AWS::CONTEXT::TABLE" and token in name.lower():
+                    found = True
+                    break
+            if not found:
+                return False
+        return True
+
+    def _wait_for_structured_tables(self, ac_id: str, *, timeout: float | None = None) -> bool:
+        """Wait for Glue/DynamoDB metadata ingestion before loading the custom ontology.
+
+        Loading the custom ontology triggers grounding. If it is loaded at Agent
+        Context creation before structured ingestion finishes, grounding's initial
+        run sees no tables; loading it after ingestion guarantees proposals cover
+        the catalog tables.
+        """
+        wait = self.table_ingest_timeout if timeout is None else timeout
+        deadline = time.monotonic() + wait
+        while True:
+            if self._tables_ready(ac_id):
+                return True
+            if time.monotonic() >= deadline:
+                self.log("agent-context", "WARNING: structured table ingestion not confirmed before timeout; continuing")
+                return False
+            self.sleep(self.poll_interval if self.poll_interval > 0 else 0.05)
 
     def stage_agent_context(self) -> dict[str, Any]:
         stage = "agent-context"
         if not self.apply:
             self._require_apply(stage, [
-                f"create/update Agent Context {AGENT_CONTEXT_NAME} with mappings [s3tables->Data, dynamodb->Data, kb->custom+Enterprise+BusinessProcess] and wait ACTIVE"
+                f"create/update Agent Context {AGENT_CONTEXT_NAME}: create with structured mappings + KB[Enterprise,BusinessProcess], wait for tables, then add custom ontology first in KB mapping [custom,Enterprise,BusinessProcess] and wait ACTIVE"
             ])
             return {"dry_run": True}
 
         resolved = self._resolve_ids_for_agent_context()
-        mappings = self.build_mappings(resolved["ontology_id"], resolved["connections"])
+        mappings = self.build_mappings(resolved["ontology_id"], resolved["connections"], include_custom=True)
+        bootstrap_mappings = self.build_mappings(resolved["ontology_id"], resolved["connections"], include_custom=False)
         existing = self._find_agent_context()
         if existing is None:
             resp = self.client.create_agent_context(
                 name=AGENT_CONTEXT_NAME,
                 description=AGENT_CONTEXT_DESCRIPTION,
-                connectionMappings=mappings,
+                connectionMappings=bootstrap_mappings,
                 tags=TAGS,
             )
             ac_id = resp["id"]
             ac = self._wait_agent_context_active(ac_id)
-            self.log(stage, f"created {AGENT_CONTEXT_NAME} status={ac.get('status')}")
+            self.log(stage, f"created {AGENT_CONTEXT_NAME} (structured + built-in ontologies) status={ac.get('status')}")
+            # Wait for structured tables, then add the custom ontology to the KB mapping
+            # so grounding is triggered with the tables already ingested.
+            self._wait_for_structured_tables(ac_id)
+            self.client.update_agent_context(
+                agentContextId=ac_id,
+                name=AGENT_CONTEXT_NAME,
+                description=AGENT_CONTEXT_DESCRIPTION,
+                connectionMappings=mappings,
+            )
+            ac = self._wait_agent_context_active(ac_id)
+            self.log(stage, f"added custom ontology to KB mapping on {AGENT_CONTEXT_NAME} status={ac.get('status')}")
         else:
             ac_id = existing["id"]
             ac = self.client.get_agent_context(agentContextId=ac_id)
@@ -1159,6 +1216,9 @@ class ContextProvisioner:
             if mappings_match(ac.get("connectionMappings") or [], mappings, resolved["ontology_id"]):
                 self.log(stage, f"reused {AGENT_CONTEXT_NAME} status={ac.get('status')}")
             else:
+                # Wait for tables before (re)loading the custom ontology so grounding
+                # sees them; then update to the full mapping.
+                self._wait_for_structured_tables(ac_id)
                 self.client.update_agent_context(
                     agentContextId=ac_id,
                     name=AGENT_CONTEXT_NAME,
