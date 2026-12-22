@@ -376,6 +376,8 @@ def detect_leakage(answer: str, rules: dict[str, Any]) -> list[str]:
 
 def detect_abstention(answer: str, rules: dict[str, Any]) -> bool:
     low = (answer or "").lower()
+    # Normalize typographic apostrophes/quotes so "can’t" matches "can't".
+    low = low.replace("\u2019", "'").replace("\u2018", "'").replace("\u201c", '"').replace("\u201d", '"')
     return any(str(p).lower() in low for p in rules.get("abstention_patterns", []))
 
 

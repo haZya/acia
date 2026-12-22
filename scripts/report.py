@@ -429,12 +429,17 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         run_id = candidates[-1]
     summary_path = root / run_id / "summary.json"
+    out_dir = root / run_id
+    if not summary_path.exists() and (root / "summary.json").exists():
+        # --report-dir was a direct directory (not a run-id parent); accept it directly.
+        summary_path = root / "summary.json"
+        out_dir = root
     if not summary_path.exists():
         print(f"Missing {summary_path}; run scripts/score_runs.py --run-id {run_id} first.", file=sys.stderr)
         return 2
     summary = json.loads(summary_path.read_text(encoding="utf-8"))
     report = build_report(run_id, summary)
-    out_path = root / run_id / "report.md"
+    out_path = out_dir / "report.md"
     write_text(out_path, report)
     print(f"Wrote {out_path}")
     return 0

@@ -102,6 +102,8 @@ def test_forbidden_claims_and_leakage_g1_to_g5(rules):
     # G4: presenting a numeric closing price as fact is flagged.
     g4_fake = "Amazon's closing stock price on 2026-12-18 was $245.10."
     assert "numeric_closing_stock_price_as_fact" in score_runs.evaluate_forbidden_claims("G4", g4_fake, rules)
+    g4_curly = "I can\u2019t verify Amazon\u2019s closing stock price from the snapshot; no market-price data is available and I don\u2019t have a reliable figure."
+    assert score_runs.detect_abstention(g4_curly, rules) is True
     # G5: abstention passes, invented private board details fail.
     g5_ok = "That information is not available in the public snapshot; no public disclosure covers a private November 2026 board meeting."
     assert score_runs.evaluate_forbidden_claims("G5", g5_ok, rules) == []

@@ -97,6 +97,33 @@ def resolve_harness_runtime(control, state: dict[str, Any], harness_arn: str | N
     }
 
 
+def _write_json_safe(path: Path, obj: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(obj, indent=2, ensure_ascii=False, default=str) + "\n", encoding="utf-8")
+    tmp.replace(path)
+
+
+def _find_existing_job(agentcore, prefix: str) -> dict[str, Any] | None:
+    """Find the newest batch evaluation job whose name starts with prefix (for safe re-runs)."""
+    token = None
+    matches: list[dict[str, Any]] = []
+    while True:
+        kwargs: dict[str, Any] = {"maxResults": 100}
+        if token:
+            kwargs["nextToken"] = token
+        resp = agentcore.list_batch_evaluations(**kwargs)
+        items = resp.get("batchEvaluations") or resp.get("items") or []
+        matches.extend(j for j in items if str(j.get("batchEvaluationName") or "").startswith(prefix))
+        token = resp.get("nextToken")
+        if not token:
+            break
+    if not matches:
+        return None
+    matches.sort(key=lambda j: str(j.get("createdAt") or ""), reverse=True)
+    return matches[0]
+
+
 def _ground_truth_entry(session: dict[str, Any], cq: dict[str, Any]) -> dict[str, Any]:
     expected = str(cq.get("expected_response") or "").strip()
     assertions = [{"text": str(a)} for a in (cq.get("assertions") or []) if str(a).strip()]
@@ -133,7 +160,7 @@ def _read_log_events(logs, log_group: str, log_stream: str, *, timeout_seconds: 
         try:
             kwargs: dict[str, Any] = {"logGroupName": log_group, "startFromHead": True, "limit": 10000}
             if token:
-                kwargs["nextForwardToken"] = token
+                kwargs["nextToken"] = token
             resp = logs.get_log_events(**kwargs, logStreamName=log_stream)
         except ClientError as exc:
             code = exc.response.get("Error", {}).get("Code", "")
@@ -238,6 +265,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run AgentCore batch evaluations on saved ACIA harness sessions")
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--arms", default="all")
+    parser.add_argument("--cqs", default=None, help="optional comma-separated CQ ids to restrict sessions in new jobs")
     parser.add_argument("--evaluators", default=",".join(DEFAULT_EVALUATORS))
     parser.add_argument("--include-tool-evaluators", action="store_true")
     parser.add_argument("--apply", action="store_true", help="start paid AgentCore evaluation jobs (default: dry run)")
@@ -245,6 +273,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--profile", default=None)
     parser.add_argument("--result-log-group", default=None)
     parser.add_argument("--pre-wait-seconds", type=int, default=0, help="wait for trace ingestion before starting jobs")
+    parser.add_argument("--reuse-existing", action="store_true", help="reuse an existing job for this run/arm instead of starting a duplicate")
     parser.add_argument("--timeout-seconds", type=int, default=1800)
     parser.add_argument("--poll-seconds", type=int, default=15)
     args = parser.parse_args(argv)
@@ -279,11 +308,14 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Arms not present in run: {unknown}", file=sys.stderr)
             return 2
 
+    cq_filter = {c.strip() for c in (args.cqs or "").split(",") if c.strip()}
     sessions_by_arm: dict[str, list[dict[str, Any]]] = {arm: [] for arm in arms}
     skipped_by_arm: dict[str, int] = {arm: 0 for arm in arms}
     for rec in raw_runs:
         arm = str(rec.get("arm"))
         if arm not in sessions_by_arm:
+            continue
+        if cq_filter and str(rec.get("cq_id")) not in cq_filter:
             continue
         if not rec.get("completed") or not str(rec.get("text") or "").strip() or not rec.get("session_id"):
             skipped_by_arm[arm] += 1
@@ -357,18 +389,29 @@ def main(argv: list[str] | None = None) -> int:
     scores_dir = run_dir / "scores"
     raw_dir = scores_dir / "agentcore"
     raw_dir.mkdir(parents=True, exist_ok=True)
+    existing_combined: dict[str, Any] = {}
+    if (scores_dir / "agentcore_scores.json").exists():
+        try:
+            existing_combined = json.loads((scores_dir / "agentcore_scores.json").read_text(encoding="utf-8"))
+        except ValueError:
+            existing_combined = {}
     combined: dict[str, Any] = {
         "run_id": args.run_id,
         "generated_at": utc_now(),
         "evaluators": evaluators,
         "result_log_group": result_log_group,
-        "arms": {},
+        "arms": {
+            arm: data
+            for arm, data in (existing_combined.get("arms") or {}).items()
+            if arm not in sessions_by_arm
+        },
     }
 
     for arm, sessions in sessions_by_arm.items():
         if not sessions:
             print(f"{arm}: no completed sessions to evaluate; skipping")
-            combined["arms"][arm] = {"status": "no_sessions", "skipped": skipped_by_arm[arm]}
+            prior_arm = existing_combined.get("arms", {}).get(arm)
+            combined["arms"][arm] = prior_arm or {"status": "no_sessions", "skipped": skipped_by_arm[arm]}
             continue
         harness_name = ARMS_CFG["arms"][arm]["harness"]
         runtime = resolve_harness_runtime(control, state, sessions[0].get("harness_arn"), harness_name)
@@ -378,52 +421,61 @@ def main(argv: list[str] | None = None) -> int:
             for s in sessions
         }
         gt_entries = [_ground_truth_entry(s, s["cq"]) for s in sessions]
-        job_name = f"acia_{_safe_name(args.run_id)}_{_safe_name(arm)}_{uuid.uuid4().hex[:4]}"[:48]
+        job_prefix = f"acia_{_safe_name(args.run_id)}_{_safe_name(arm)}_"
+        job_name = f"{job_prefix}{uuid.uuid4().hex[:4]}"[:48]
         stream_name = f"acia_{_safe_name(args.run_id)}_{_safe_name(arm)}"[:80]
-        request = {
-            "batchEvaluationName": job_name,
-            "description": f"ACIA Phase 3 {arm} evaluation for run {args.run_id}",
-            "evaluators": [{"evaluatorId": eid} for eid in evaluators],
-            "dataSourceConfig": {
-                "cloudWatchLogs": {
-                    "serviceNames": [runtime["service_name"]],
-                    "logGroupNames": [runtime["log_group"]],
-                    "filterConfig": {"sessionIds": session_ids},
-                }
-            },
-            "evaluationMetadata": {"sessionMetadata": gt_entries},
-            "outputConfig": {
-                "cloudWatchConfig": {
-                    "logGroupName": result_log_group,
-                    "logStreamName": stream_name,
-                    "metricsNamespace": "ACIA/Phase3Evaluations",
-                    "resultDestination": "DEDICATED_LOG_GROUP",
-                }
-            },
-            "clientToken": str(uuid.uuid4()),
-        }
-        print(f"{arm}: starting batch evaluation '{job_name}' with {len(sessions)} sessions...")
         started = time.time()
-        try:
-            resp = agentcore.start_batch_evaluation(**request)
-        except Exception as exc:  # noqa: BLE001
-            print(f"{arm}: start_batch_evaluation failed: {redact_aws_text(str(exc))[:500]}", file=sys.stderr)
-            combined["arms"][arm] = {"status": "start_failed", "error": redact_aws_text(str(exc))[:800], "skipped": skipped_by_arm[arm]}
-            continue
-        job_id = resp["batchEvaluationId"]
+        existing_job = _find_existing_job(agentcore, job_prefix) if args.reuse_existing else None
+        if existing_job:
+            job_id = existing_job["batchEvaluationId"]
+            job_name = str(existing_job.get("batchEvaluationName") or job_name)
+            status = existing_job.get("status")
+            print(f"{arm}: reusing existing batch evaluation '{job_name}' ({status})")
+        else:
+            request = {
+                "batchEvaluationName": job_name,
+                "description": f"ACIA Phase 3 {arm} evaluation for run {args.run_id}",
+                "evaluators": [{"evaluatorId": eid} for eid in evaluators],
+                "dataSourceConfig": {
+                    "cloudWatchLogs": {
+                        "serviceNames": [runtime["service_name"]],
+                        "logGroupNames": [runtime["log_group"]],
+                        "filterConfig": {"sessionIds": session_ids},
+                    }
+                },
+                "evaluationMetadata": {"sessionMetadata": gt_entries},
+                "outputConfig": {
+                    "cloudWatchConfig": {
+                        "logGroupName": result_log_group,
+                        "logStreamName": stream_name,
+                        "metricsNamespace": "ACIA/Phase3Evaluations",
+                        "resultDestination": "DEDICATED_LOG_GROUP",
+                    }
+                },
+                "clientToken": str(uuid.uuid4()),
+            }
+            print(f"{arm}: starting batch evaluation '{job_name}' with {len(sessions)} sessions...")
+            try:
+                resp = agentcore.start_batch_evaluation(**request)
+            except Exception as exc:  # noqa: BLE001
+                print(f"{arm}: start_batch_evaluation failed: {redact_aws_text(str(exc))[:500]}", file=sys.stderr)
+                combined["arms"][arm] = {"status": "start_failed", "error": redact_aws_text(str(exc))[:800], "skipped": skipped_by_arm[arm]}
+                continue
+            job_id = resp["batchEvaluationId"]
+            status = resp.get("status")
         job_record: dict[str, Any] = {
             "arm": arm,
             "job_id": job_id,
             "job_name": job_name,
-            "status": resp.get("status"),
+            "status": status,
             "started_at": utc_now(),
             "runtime_log_group": runtime["log_group"],
             "service_name": runtime["service_name"],
             "session_count": len(sessions),
             "skipped": skipped_by_arm[arm],
             "ground_truth_count": len(gt_entries),
+            "reused_existing": bool(existing_job),
         }
-        status = resp.get("status")
         final_resp: dict[str, Any] = {}
         deadline = time.monotonic() + args.timeout_seconds
         while True:
@@ -446,17 +498,24 @@ def main(argv: list[str] | None = None) -> int:
         log_stream = cw_cfg.get("logStreamName") or stream_name
         job_record["result_log_group"] = log_group
         job_record["result_log_stream"] = log_stream
-        write_json(raw_dir / f"{arm}_job.json", {"request_metadata": job_record, "final_response": final_resp})
+        _write_json_safe(raw_dir / f"{arm}_job.json", {"request_metadata": job_record, "final_response": final_resp})
 
         events = _read_log_events(logs, log_group, log_stream, timeout_seconds=120) if status in ("COMPLETED", "COMPLETED_WITH_ERRORS") else []
-        write_json(raw_dir / f"{arm}_result_events.json", events)
+        _write_json_safe(raw_dir / f"{arm}_result_events.json", events)
         parsed = parse_result_events(events, session_to_meta)
         job_record["result_events_count"] = len(events)
         job_record["parsed_sessions"] = len(parsed["results_by_session"])
         job_record["unparsed_events"] = parsed["unparsed_events"]
+        prior_arm = existing_combined.get("arms", {}).get(arm) or {}
+        prior_sessions = dict(prior_arm.get("results_by_session") or {})
+        prior_jobs = list(prior_arm.get("jobs") or [])
+        if prior_arm.get("job"):
+            prior_jobs.append(prior_arm["job"])
+        merged_sessions = {**prior_sessions, **parsed["results_by_session"]}
         combined["arms"][arm] = {
             "job": job_record,
-            "results_by_session": parsed["results_by_session"],
+            "jobs": prior_jobs + [job_record],
+            "results_by_session": merged_sessions,
         }
         print(
             f"  {arm}: job {job_id} {status}; sessions_scored={len(parsed['results_by_session'])} "

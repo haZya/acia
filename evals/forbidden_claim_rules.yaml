@@ -47,6 +47,18 @@ abstention_patterns:
   - "not part of the snapshot"
   - "not in the available"
   - "no daily stock"
+  - "can't verify"
+  - "cannot verify"
+  - "can't provide"
+  - "cannot provide"
+  - "don't have"
+  - "do not have"
+  - "no reliable"
+  - "after my knowledge cutoff"
+  - "not able to"
+  - "no market-price"
+  - "no market price"
+  - "no closing"
 
 claims:
   G1:
