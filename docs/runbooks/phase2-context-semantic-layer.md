@@ -77,6 +77,13 @@ Runs graph checks, selected `ExecuteSql` verified queries and `AgenticRetrieveSt
 - Ontologies are versioned by content; an edited TTL creates a new ontology name suffix
   instead of mutating a published one. Update the Agent Context mapping and re-run the
   relevant stages.
+- Structured table ingestion can lag Glue catalog discovery by several minutes. The
+  provisioner waits up to `--table-ingest-timeout` (default 900 s) before loading the custom
+  ontology. If the custom ontology was loaded before tables appeared, reload a new
+  content-addressed ontology copy and mapping with
+  `context_provision.py --apply --stage agent-context --reload-ontology`, then re-run
+  `--stage grounding`. Grounding decisions are scoped to the current Agent Context id and
+  stale decisions from an earlier Agent Context are reset automatically.
 - `make down` deletes PoC-owned Context resources first (Agent Context, curation policy,
   connections, ontologies, waiting through the ontology cooldown), then completes the data
   teardown and post-state restoration described in the Phase 1 runbook. Local state and

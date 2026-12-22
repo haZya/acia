@@ -797,9 +797,10 @@ class ContextProvisioner:
         task_timeout: float = 600.0,
         connection_timeout: float = 300.0,
         agent_context_timeout: float = 600.0,
-        table_ingest_timeout: float = 300.0,
+        table_ingest_timeout: float = 900.0,
         s3tables_scope_mode: str = "catalog",
         hold_direct_changes: bool = False,
+        reload_ontology: bool = False,
         glue_client=None,
     ):
         self.client = client
@@ -821,6 +822,7 @@ class ContextProvisioner:
         self.table_ingest_timeout = table_ingest_timeout
         self.s3tables_scope_mode = s3tables_scope_mode
         self.hold_direct_changes = hold_direct_changes
+        self.reload_ontology = reload_ontology
         self.state = load_state(state_path)
         self.state.setdefault("region", region)
         self.state.setdefault("steps", {})
@@ -917,7 +919,9 @@ class ContextProvisioner:
         )
         return self._record_ontology(got, digest, validation_issues=issues)
 
-    def _record_ontology(self, got: dict[str, Any], digest: str, validation_issues: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    def _record_ontology(
+        self, got: dict[str, Any], digest: str, validation_issues: list[dict[str, Any]] | None = None, *, source_bytes: int | None = None
+    ) -> dict[str, Any]:
         issues = validation_issues if validation_issues is not None else (got.get("validationIssues") or [])
         issue_summary = [
             {
@@ -936,7 +940,7 @@ class ContextProvisioner:
             "version": got.get("version"),
             "status": got.get("status"),
             "source_sha256": digest,
-            "source_bytes": ONTOLOGY_PATH.stat().st_size,
+            "source_bytes": source_bytes if source_bytes is not None else ONTOLOGY_PATH.stat().st_size,
             "validation_issues": issue_summary,
             "recorded_at": now_iso(),
         }
@@ -1173,6 +1177,41 @@ class ContextProvisioner:
                 return False
             self.sleep(self.poll_interval if self.poll_interval > 0 else 0.05)
 
+    def _reload_ontology_version(self) -> dict[str, Any]:
+        """Create a content-addressed ontology copy so mapping it reloads the ontology.
+
+        AWS Context runs grounding when an ontology is loaded. If the custom ontology was
+        first mapped before structured tables were visible, reloading a new content-addressed
+        copy after table ingestion triggers grounding against the current tables.
+        """
+        stage = "ontology"
+        base_source = ONTOLOGY_PATH.read_text(encoding="utf-8").rstrip()
+        previous = self.state.get("ontology") or {}
+        marker = f"# grounding reload {previous.get('source_sha256', '')[:12]} {now_iso()}\n"
+        source = base_source + "\n" + marker
+        digest = sha256_bytes(source.encode("utf-8"))
+        name = f"{ONTOLOGY_NAME}-{digest[:8]}"
+        found = self._find_ontology_by_name(name)
+        if found:
+            got = self._get_ontology_source(found["id"])
+            if got and got.get("status") == "PUBLISHED" and (got.get("source") or "") == source:
+                self.log(stage, f"reused reload ontology name={got.get('name')}")
+                return self._record_ontology(got, digest, source_bytes=len(source.encode("utf-8")))
+        resp = self.client.create_ontology(
+            name=name,
+            description=ONTOLOGY_DESCRIPTION,
+            sourceFormat="TURTLE",
+            source=source,
+            tags=TAGS,
+        )
+        ontology_id = resp["id"]
+        got = self.client.get_ontology(ontologyId=ontology_id, sourceFormat="TURTLE")
+        if got.get("status") != "PUBLISHED":
+            raise RuntimeError(f"reload ontology {ontology_id} was created but status is {got.get('status')}")
+        issues = resp.get("validationIssues") or got.get("validationIssues") or []
+        self.log(stage, f"created reload ontology name={name} version={got.get('version')} warnings={len(issues)}")
+        return self._record_ontology(got, digest, validation_issues=issues, source_bytes=len(source.encode("utf-8")))
+
     def stage_agent_context(self) -> dict[str, Any]:
         stage = "agent-context"
         if not self.apply:
@@ -1181,11 +1220,14 @@ class ContextProvisioner:
             ])
             return {"dry_run": True}
 
+        if self.reload_ontology:
+            self._reload_ontology_version()
         resolved = self._resolve_ids_for_agent_context()
         mappings = self.build_mappings(resolved["ontology_id"], resolved["connections"], include_custom=True)
         bootstrap_mappings = self.build_mappings(resolved["ontology_id"], resolved["connections"], include_custom=False)
         existing = self._find_agent_context()
         if existing is None:
+            previous_ac_id = (self.state.get("agent_context") or {}).get("id")
             resp = self.client.create_agent_context(
                 name=AGENT_CONTEXT_NAME,
                 description=AGENT_CONTEXT_DESCRIPTION,
@@ -1193,11 +1235,15 @@ class ContextProvisioner:
                 tags=TAGS,
             )
             ac_id = resp["id"]
+            if previous_ac_id != ac_id:
+                # Decisions belong to the previous Agent Context instance; reset stale state.
+                self.state["grounding"] = {}
             ac = self._wait_agent_context_active(ac_id)
             self.log(stage, f"created {AGENT_CONTEXT_NAME} (structured + built-in ontologies) status={ac.get('status')}")
             # Wait for structured tables, then add the custom ontology to the KB mapping
             # so grounding is triggered with the tables already ingested.
-            self._wait_for_structured_tables(ac_id)
+            tables_ready = self._wait_for_structured_tables(ac_id)
+            self.log(stage, f"structured tables ready before custom ontology load: {tables_ready}")
             self.client.update_agent_context(
                 agentContextId=ac_id,
                 name=AGENT_CONTEXT_NAME,
@@ -1213,7 +1259,27 @@ class ContextProvisioner:
                 ac = self._wait_agent_context_active(ac_id)
             if ac.get("status") == "FAILED":
                 raise RuntimeError(f"agent context {AGENT_CONTEXT_NAME} exists in FAILED state; delete it before continuing")
-            if mappings_match(ac.get("connectionMappings") or [], mappings, resolved["ontology_id"]):
+            if self.reload_ontology:
+                # Remove the custom ontology, then re-add it after tables are present so the
+                # service reloads the ontology and runs grounding against the ingested tables.
+                self._wait_for_structured_tables(ac_id)
+                self.client.update_agent_context(
+                    agentContextId=ac_id,
+                    name=AGENT_CONTEXT_NAME,
+                    description=AGENT_CONTEXT_DESCRIPTION,
+                    connectionMappings=bootstrap_mappings,
+                )
+                self._wait_agent_context_active(ac_id)
+                self.client.update_agent_context(
+                    agentContextId=ac_id,
+                    name=AGENT_CONTEXT_NAME,
+                    description=AGENT_CONTEXT_DESCRIPTION,
+                    connectionMappings=mappings,
+                )
+                ac = self._wait_agent_context_active(ac_id)
+                self.state["grounding"] = {"agent_context_id": ac_id, "decisions": []}
+                self.log(stage, f"reloaded custom ontology mapping on {AGENT_CONTEXT_NAME} status={ac.get('status')}")
+            elif mappings_match(ac.get("connectionMappings") or [], mappings, resolved["ontology_id"]):
                 self.log(stage, f"reused {AGENT_CONTEXT_NAME} status={ac.get('status')}")
             else:
                 # Wait for tables before (re)loading the custom ontology so grounding
@@ -1463,7 +1529,13 @@ class ContextProvisioner:
             return {"inspect_only": True, "pending": len(details)}
 
         allowlist = self._load_allowlist()
-        decisions = self.state.setdefault("grounding", {}).setdefault("decisions", [])
+        grounding_state = self.state.setdefault("grounding", {})
+        if grounding_state.get("agent_context_id") != ac_id:
+            # Decisions from a previous Agent Context instance are stale.
+            grounding_state.clear()
+            grounding_state["agent_context_id"] = ac_id
+            self._save()
+        decisions = grounding_state.setdefault("decisions", [])
         seen_proposals: set[str] = {str(d.get("proposal_id")) for d in decisions if d.get("proposal_id")}
         processed_this_run = 0
         quiet_rounds = 0
@@ -2081,6 +2153,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--inspect-only", action="store_true", help="grounding stage: only list/dump pending proposals (read-only)")
     parser.add_argument("--import-only", action="store_true", help="grounding stage: only ensure the ontology import task and return before reviewing proposals")
     parser.add_argument("--hold-direct-changes", action="store_true", help="optional demo: associate the direct-modification curation policy before instructions")
+    parser.add_argument("--reload-ontology", action="store_true", help="agent-context stage: toggle the custom ontology mapping to reload it and trigger grounding")
+    parser.add_argument("--table-ingest-timeout", type=float, default=900.0, help="seconds to wait for structured table metadata before loading custom ontology")
     parser.add_argument("--s3tables-scope", default="catalog", choices=["catalog", "database", "none"], help="S3 Tables connection scope mode (with automatic fallback)")
     parser.add_argument("--region", default="us-east-1")
     parser.add_argument("--profile", default=None)
@@ -2154,6 +2228,8 @@ def main(argv: list[str] | None = None) -> int:
         poll_interval=args.grounding_poll if args.stage == "grounding" else 8.0,
         s3tables_scope_mode=args.s3tables_scope,
         hold_direct_changes=args.hold_direct_changes,
+        reload_ontology=args.reload_ontology,
+        table_ingest_timeout=args.table_ingest_timeout,
         glue_client=glue_client,
     )
     try:
