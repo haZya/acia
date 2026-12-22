@@ -281,10 +281,16 @@ def apply_tracing_post_state(region: str, profile: str | None) -> dict[str, Any]
         [sys.executable, str(script), "off", "--apply", "--region", region],
         cwd=str(PROJECT_ROOT), env=env, capture_output=True, text=True, encoding="utf-8", errors="replace",
     )
-    return {"exit_code": proc.returncode, "output": ((proc.stdout or "") + (proc.stderr or "")).strip()[-800:]}
+    output = ((proc.stdout or "") + (proc.stderr or "")).strip()[-800:]
+    return {"exit_code": proc.returncode, "output": output}
 
 
 def main(argv: list[str] | None = None) -> int:
+    try:
+        sys.stdout.reconfigure(errors="replace")
+        sys.stderr.reconfigure(errors="replace")
+    except Exception:  # noqa: BLE001 - non-reconfigurable stream in tests/pipes
+        pass
     parser = argparse.ArgumentParser(description="Tear down the Phase 1 data stack")
     parser.add_argument("--apply", action="store_true", help="actually delete/empty AWS resources (default: dry run)")
     parser.add_argument("--region", default="us-east-1")
@@ -410,7 +416,8 @@ def main(argv: list[str] | None = None) -> int:
 
     tracing = apply_tracing_post_state(args.region, resolved_profile)
     report["steps"]["tracing_post_state"] = tracing
-    print(f"Tracing post-state: {tracing['output'].splitlines()[-1] if tracing['output'] else tracing['exit_code']}")
+    tracing_tail = tracing["output"].splitlines()[-1] if tracing["output"] else str(tracing["exit_code"])
+    print(f"Tracing post-state: {redact_aws_text(tracing_tail)}")
 
     glue_post = apply_glue_discovery_post_state(
         session.client("glue"),
@@ -429,7 +436,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     PHASE1_ARTIFACTS.mkdir(parents=True, exist_ok=True)
     write_json(PHASE1_ARTIFACTS / "teardown_report.json", report)
-    print(f"Teardown report: artifacts/phase1/teardown_report.json (ok={report['ok']})")
+    from context_provision import PHASE2_ARTIFACTS
+
+    PHASE2_ARTIFACTS.mkdir(parents=True, exist_ok=True)
+    write_json(PHASE2_ARTIFACTS / "teardown_report.json", report)
+    print(f"Teardown report: artifacts/phase1/teardown_report.json and artifacts/phase2/teardown_report.json (ok={report['ok']})")
     return 0 if report["ok"] else 1
 
 
