@@ -55,6 +55,9 @@ def test_parse_numeric_candidates_and_matching():
     assert numeric_check_matches("increased by 1.1 pp", check_pp)[0]
     neg = {"name": "q1", "value": -14.93, "unit": "percent", "tolerance_abs": 0.05, "tolerance_rel": 0.005}
     assert numeric_check_matches("Q1 2026 growth was -14.93%.", neg)[0]
+    # Abbreviated B/M/T suffixes in tables/answers.
+    assert numeric_check_matches("Q4 2025 $39.522B and Q1 2026 $44.203B", {"name": "c", "value": 39.522, "unit": "USD_billions", "tolerance_abs": 0.1})[0]
+    assert numeric_check_matches("$716.9B", check_usd)[0]
 
 
 def test_abstention_detection():

@@ -187,7 +187,8 @@ def _normalize_number(raw: str) -> float:
 
 
 _NUM_RE = re.compile(
-    r"(?P<sign>-)?\s*(?P<dollar>\$|USD\s*)?(?P<num>\d[\d,]*(?:\.\d+)?)\s*(?P<unit>trillion|billion|million|thousand|percentage\s+points|percent|%|pp\b)?",
+    r"(?P<sign>-)?\s*(?P<dollar>\$|USD\s*)?(?P<num>\d[\d,]*(?:\.\d+)?)\s*"
+    r"(?P<unit>trillion|billion|million|thousand|[BMT](?![A-Za-z])|percentage\s+points|percent|%|pp\b)?",
     re.IGNORECASE,
 )
 
@@ -203,6 +204,7 @@ def parse_numeric_candidates(text: str) -> list[dict[str, Any]]:
         if m.group("sign"):
             n = -n
         unit = (m.group("unit") or "").lower().strip()
+        unit = {"t": "trillion", "b": "billion", "m": "million"}.get(unit, unit)
         candidates: list[tuple[str, float]] = []
         if unit in ("trillion", "billion", "million", "thousand"):
             factor = {"trillion": 1000.0, "billion": 1.0, "million": 0.001, "thousand": 1e-6}[unit]
