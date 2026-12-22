@@ -29,6 +29,19 @@ State is persisted in untracked artifacts/context-state.json; a compact copy of
 the IDs needed by Phase 3 is written to untracked artifacts/context-ids.json.
 Real account IDs, ARNs, and emails are never written to tracked files or printed
 to stdout/stderr; boto3 errors are passed through redact_aws_text.
+
+Provisioned via SDK because no public CloudFormation resource types
+(AWS::Context::*) or CDK L1/L2 constructs exist as of December 2026;
+re-evaluate and migrate to IaC when CFN/CDK support ships.
+Docs: automation/IaC status
+  https://docs.aws.amazon.com/context/latest/userguide/automation-and-infrastructure.html
+API reference (CreateOntology, CreateConnection, CreateAgentContext, StartTask,
+curation proposals/change sets, AgenticRetrieveStream, ExecuteSql):
+  https://docs.aws.amazon.com/context/latest/APIReference/Welcome.html
+Grounding, customization and retrieval-instruction guides:
+  https://docs.aws.amazon.com/context/latest/userguide/ontology-grounding-start.html
+  https://docs.aws.amazon.com/context/latest/userguide/ontology-grounding-review.html
+  https://docs.aws.amazon.com/context/latest/userguide/retrieval-instructions.html
 """
 from __future__ import annotations
 
