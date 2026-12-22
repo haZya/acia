@@ -10,7 +10,7 @@ model:
 # Optional tuning fields depend on the selected model; omit unsupported parameters.
     # temperature: 0.2
     # topP: 0.9
-    # maxTokens: 4096
+    # maxTokens: 8192
     # apiFormat: converse_stream
 
 # Edit system-prompt.md next to this file, or set an inline content block:
@@ -55,7 +55,7 @@ truncation:
   #   slidingWindow:
   #     messagesCount: 40
 maxIterations: 12
-maxTokens: 4096
+maxTokens: 8192
 timeoutSeconds: 300
 
 # Values must be strings. Environment values are stored in plaintext.

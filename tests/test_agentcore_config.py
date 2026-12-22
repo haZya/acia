@@ -73,7 +73,7 @@ def test_harness_configs_are_least_privilege_and_shared_limits():
         assert data["name"] == harness
         assert data["model"]["bedrockModelConfig"]["modelId"] == "global.amazon.ergo-1.0"
         assert data["maxIterations"] == 12
-        assert data["maxTokens"] == 4096
+        assert data["maxTokens"] == 8192
         assert data["timeoutSeconds"] == 300
         env = data["environment"]["agentCoreRuntimeEnvironment"]
         assert env["lifecycleConfiguration"]["idleRuntimeSessionTimeout"] == 300
