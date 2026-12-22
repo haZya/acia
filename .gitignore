@@ -35,10 +35,10 @@ config/local/*
 *.pem
 *.key
 .aws/
-assistant/agentcore/.env.local
-assistant/**/.env.local
-assistant/.agentcore/
-assistant/**/cdk.out/
+assistant/agentcore/aws-targets.json
+assistant/agentcore/.cli/
+assistant/agentcore/cdk/dist/
+assistant/agentcore/cdk/cdk.out/
 
 # --- Generated data & artifacts (never commit raw/generated data) ---
 artifacts/

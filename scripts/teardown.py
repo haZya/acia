@@ -25,6 +25,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+from botocore.config import Config
+
 from aws_state import STACK_NAME, fetch_and_save_stack_outputs
 from common import PROJECT_ROOT, make_boto3_session, redact_aws_text, resolve_aws_profile, utc_now, write_json
 from context_provision import (
@@ -36,8 +38,12 @@ from context_provision import (
 )
 
 PHASE1_ARTIFACTS = PROJECT_ROOT / "artifacts" / "phase1"
+PHASE3_ARTIFACTS = PROJECT_ROOT / "artifacts" / "phase3"
 INFRA_DIR = PROJECT_ROOT / "infra"
 CDK_STACK_ID = "PocDataStack"
+AGENTCORE_STACK_NAME = "AgentCore-CorpIntelAssistant-default"
+AGENTCORE_STATE_PATH = PROJECT_ROOT / "artifacts" / "agentcore-state.json"
+AGENTCORE_EVAL_LOG_PREFIX = "/acia/phase3/eval-"
 
 
 def _cdk_env(region: str, profile: str | None) -> dict[str, str]:
@@ -150,6 +156,121 @@ def wait_stack_deleted(cfn, stack_name: str, timeout: int = 1200, interval: int 
         time.sleep(interval)
 
 
+def _delete_log_groups(logs, names: list[str]) -> dict[str, Any]:
+    deleted: list[str] = []
+    errors: dict[str, str] = {}
+    for name in sorted(set(n for n in names if n)):
+        try:
+            logs.delete_log_group(logGroupName=name)
+            deleted.append(name)
+        except Exception as exc:  # noqa: BLE001
+            code = getattr(exc, "response", {}).get("Error", {}).get("Code", type(exc).__name__)
+            if code == "ResourceNotFoundException":
+                continue
+            errors[name] = str(code)
+    return {"deleted": deleted, "errors": errors}
+
+
+def collect_agentcore_log_groups(session, state: dict[str, Any] | None = None) -> list[str]:
+    """Find PoC-owned AgentCore harness runtime log groups and evaluation result log groups."""
+    names: list[str] = []
+    if state:
+        for harness in (state.get("harnesses") or {}).values():
+            if isinstance(harness, dict) and harness.get("log_group"):
+                names.append(str(harness["log_group"]))
+    try:
+        control = session.client("bedrock-agentcore-control", config=Config(read_timeout=30, connect_timeout=10))
+        token = None
+        while True:
+            kw: dict[str, Any] = {"maxResults": 100}
+            if token:
+                kw["nextToken"] = token
+            resp = control.list_harnesses(**kw)
+            for item in resp.get("harnesses", []) or []:
+                name = str(item.get("harnessName") or "")
+                if not name.startswith("CorpIntelAssistant_"):
+                    continue
+                try:
+                    detail = control.get_harness(harnessId=item["harnessId"]).get("harness", {})
+                    runtime_id = (((detail.get("environment") or {}).get("agentCoreRuntimeEnvironment") or {}).get("agentRuntimeId"))
+                    if runtime_id:
+                        names.append(f"/aws/bedrock-agentcore/runtimes/{runtime_id}-DEFAULT")
+                except Exception:  # noqa: BLE001 - best effort before stack deletion
+                    pass
+            token = resp.get("nextToken")
+            if not token:
+                break
+    except Exception:  # noqa: BLE001 - access limitations should not block teardown
+        pass
+    try:
+        logs = session.client("logs")
+        resp = logs.describe_log_groups(logGroupNamePrefix=AGENTCORE_EVAL_LOG_PREFIX)
+        for group in resp.get("logGroups", []) or []:
+            names.append(str(group.get("logGroupName")))
+    except Exception:  # noqa: BLE001
+        pass
+    return sorted(set(names))
+
+
+def cleanup_agentcore(session, *, stack_name: str = AGENTCORE_STACK_NAME, timeout: int = 900) -> dict[str, Any]:
+    """Delete the AgentCore CDK stack and PoC-owned harness/eval log groups."""
+    state: dict[str, Any] = {}
+    if AGENTCORE_STATE_PATH.exists():
+        try:
+            state = json.loads(AGENTCORE_STATE_PATH.read_text(encoding="utf-8"))
+        except ValueError:
+            state = {}
+    log_groups = collect_agentcore_log_groups(session, state)
+    cfn = session.client("cloudformation")
+    action = "not-found"
+    status = "DELETE_COMPLETE"
+    try:
+        stacks = cfn.describe_stacks(StackName=stack_name).get("Stacks", [])
+    except Exception as exc:  # noqa: BLE001
+        code = getattr(exc, "response", {}).get("Error", {}).get("Code", "")
+        if code == "ValidationError" or "does not exist" in str(exc):
+            stacks = []
+        else:
+            raise
+    if stacks:
+        current = stacks[0].get("StackStatus", "")
+        if current == "DELETE_COMPLETE":
+            action = "already-deleted"
+        else:
+            cfn.delete_stack(StackName=stack_name)
+            action = "delete-requested"
+            deadline = time.monotonic() + timeout
+            while True:
+                try:
+                    st = cfn.describe_stacks(StackName=stack_name).get("Stacks", [])
+                except Exception as exc:  # noqa: BLE001
+                    code = getattr(exc, "response", {}).get("Error", {}).get("Code", "")
+                    if code == "ValidationError" or "does not exist" in str(exc):
+                        status = "DELETE_COMPLETE"
+                        break
+                    raise
+                if not st or st[0].get("StackStatus") == "DELETE_COMPLETE":
+                    status = "DELETE_COMPLETE"
+                    break
+                if st[0].get("StackStatus") == "DELETE_FAILED":
+                    status = "DELETE_FAILED"
+                    raise RuntimeError(f"AgentCore stack deletion failed: {st[0].get('StackStatusReason', '')}")
+                if time.monotonic() >= deadline:
+                    status = "DELETE_TIMEOUT"
+                    break
+                time.sleep(10)
+    logs = session.client("logs")
+    log_cleanup = _delete_log_groups(logs, log_groups)
+    return {
+        "stack_name": stack_name,
+        "action": action,
+        "status": status,
+        "ok": status == "DELETE_COMPLETE" and not log_cleanup["errors"],
+        "log_groups_deleted": log_cleanup["deleted"],
+        "log_group_errors": log_cleanup["errors"],
+    }
+
+
 def verify_clean(session, region: str) -> dict[str, Any]:
     prefix = "corp-intel-poc-"
     errors: dict[str, str] = {}
@@ -197,8 +318,25 @@ def verify_clean(session, region: str) -> dict[str, Any]:
         return out
 
     kbs = safe("bedrock-agent", _kbs, [])
-    from botocore.config import Config
-
+    control = session.client("bedrock-agentcore-control", config=Config(read_timeout=30, connect_timeout=10))
+    agentcore_gateways = safe(
+        "agentcore-control",
+        lambda: [g.get("name") for g in control.list_gateways().get("items", []) if str(g.get("name", "")).startswith("CorpIntelAssistant-")],
+        [],
+    )
+    agentcore_harnesses = safe(
+        "agentcore-control",
+        lambda: [h.get("harnessName") for h in control.list_harnesses().get("harnesses", []) if str(h.get("harnessName", "")).startswith("CorpIntelAssistant_")],
+        [],
+    )
+    agentcore_stack_present = False
+    try:
+        st = cfn.describe_stacks(StackName=AGENTCORE_STACK_NAME).get("Stacks", [])
+        agentcore_stack_present = bool(st and st[0].get("StackStatus") != "DELETE_COMPLETE")
+    except Exception as exc:  # noqa: BLE001
+        code = getattr(exc, "response", {}).get("Error", {}).get("Code", "")
+        if code != "ValidationError" and "does not exist" not in str(exc):
+            errors["agentcore_stack"] = str(code)
     ctx_client = session.client("context", config=Config(read_timeout=120, connect_timeout=10, retries={"max_attempts": 2}))
     context_info = verify_context_clean(ctx_client)
     for k, v in (context_info.get("context_verification_errors") or {}).items():
@@ -211,12 +349,15 @@ def verify_clean(session, region: str) -> dict[str, Any]:
         "glue_databases": glue_databases,
         "iam_roles": roles,
         "knowledge_bases": [k.get("name") for k in kbs],
+        "agentcore_gateways": agentcore_gateways,
+        "agentcore_harnesses": agentcore_harnesses,
+        "agentcore_stack_present": agentcore_stack_present,
         "context_agent_contexts": context_info.get("context_agent_contexts", []),
         "context_connections": context_info.get("context_connections", []),
         "context_ontologies": context_info.get("context_ontologies", []),
         "context_curation_policies": context_info.get("context_curation_policies", []),
         "verification_errors": errors,
-        "clean": not any([buckets, table_buckets, tables, connections, glue_databases, roles, kbs])
+        "clean": not any([buckets, table_buckets, tables, connections, glue_databases, roles, kbs, agentcore_gateways, agentcore_harnesses, agentcore_stack_present])
         and bool(context_info.get("context_clean")),
     }
 
@@ -297,17 +438,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--profile", default=None)
     parser.add_argument("--skip-verify", action="store_true")
     parser.add_argument("--skip-context", action="store_true", help="skip AWS Context resource cleanup (not recommended)")
+    parser.add_argument("--skip-agentcore", action="store_true", help="skip AgentCore stack/harness/eval cleanup (not recommended)")
     parser.add_argument("--context-timeout", type=float, default=420.0, help="seconds to wait for Context deletes (ontology cooldown)")
     args = parser.parse_args(argv)
 
     if not args.apply:
         print("DRY RUN: ACIA teardown sequence (no AWS calls):")
+        print("  0. delete AgentCore CDK stack (gateways/harnesses) and PoC-owned harness runtime + evaluation log groups")
         print("  1. delete ACIA-owned Context resources (Agent Context, curation policy, connections, custom ontologies) and wait")
         print("  2. empty versioned raw and KB S3 buckets (all versions/delete markers)")
         print("  3. delete Iceberg tables in S3 Tables namespace corp_intel")
         print("  4. cdk destroy corp-intel-poc-data and wait for DELETE_COMPLETE")
         print("  5. delete PoC-created Glue s3tablescatalog federated catalog (if recorded)")
-        print("  6. verify no corp-intel-poc-* resources remain (S3, S3 Tables, DynamoDB, Glue, IAM, KB, Context)")
+        print("  6. verify no corp-intel-poc-* resources remain (S3, S3 Tables, DynamoDB, Glue, IAM, KB, Context, AgentCore)")
         print("  7. apply Transaction Search and Glue catalog discovery post-state rules")
         print("Re-run with --apply after explicit approval. Local snapshot/curated/KB/artifacts/context-state are kept.")
         return 0
@@ -321,6 +464,16 @@ def main(argv: list[str] | None = None) -> int:
     session = make_boto3_session(args.region, args.profile)
     cfn = session.client("cloudformation")
     report: dict[str, Any] = {"started_at": utc_now(), "region": args.region, "steps": {}}
+
+    # 0. AgentCore stack + harness/eval log groups first (harnesses/gateways).
+    if not args.skip_agentcore:
+        print("Deleting AgentCore stack and PoC-owned AgentCore log groups...")
+        agentcore_cleanup = cleanup_agentcore(session)
+        report["steps"]["agentcore_cleanup"] = agentcore_cleanup
+        print(
+            f"AgentCore cleanup ok={agentcore_cleanup.get('ok')} action={agentcore_cleanup.get('action')} "
+            f"status={agentcore_cleanup.get('status')} log_groups_deleted={len(agentcore_cleanup.get('log_groups_deleted', []))}"
+        )
 
     # 1. Context resources first: connections/ontology cannot be deleted while
     # the Agent Context still maps them.
@@ -433,6 +586,7 @@ def main(argv: list[str] | None = None) -> int:
         and tracing["exit_code"] == 0
         and s3tables_catalog_cleanup.get("ok", True)
         and glue_post.get("ok", True)
+        and (report["steps"].get("agentcore_cleanup", {}) or {}).get("ok", True)
     )
     PHASE1_ARTIFACTS.mkdir(parents=True, exist_ok=True)
     write_json(PHASE1_ARTIFACTS / "teardown_report.json", report)
@@ -440,7 +594,9 @@ def main(argv: list[str] | None = None) -> int:
 
     PHASE2_ARTIFACTS.mkdir(parents=True, exist_ok=True)
     write_json(PHASE2_ARTIFACTS / "teardown_report.json", report)
-    print(f"Teardown report: artifacts/phase1/teardown_report.json and artifacts/phase2/teardown_report.json (ok={report['ok']})")
+    PHASE3_ARTIFACTS.mkdir(parents=True, exist_ok=True)
+    write_json(PHASE3_ARTIFACTS / "teardown_report.json", report)
+    print(f"Teardown report: artifacts/phase1/teardown_report.json, artifacts/phase2/teardown_report.json and artifacts/phase3/teardown_report.json (ok={report['ok']})")
     return 0 if report["ok"] else 1
 
 
