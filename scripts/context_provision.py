@@ -54,6 +54,7 @@ import time
 import uuid
 from pathlib import Path
 from typing import Any, Callable
+from urllib.parse import unquote
 
 import yaml
 
@@ -123,6 +124,7 @@ TABLE_ARN_PLACEHOLDERS = {
     "segment_quarterly": "{{TABLE_ARN_SEGMENT_QUARTERLY}}",
 }
 S3TABLES_TABLES = ("financial_facts", "filings_index", "segment_quarterly")
+S3TABLES_GLUE_CATALOG_NAME = "s3tablescatalog"
 RESERVED_INSTRUCTION_TAGS = (
     "strategies",
     "format_rules",
@@ -235,6 +237,60 @@ def poll_until(
 # ---------------------------------------------------------------------------
 
 
+def build_s3tables_federated_catalog_input(account_id: str, region: str) -> dict[str, Any]:
+    """CatalogInput for the Glue federated s3tablescatalog (IAM access control)."""
+    perms = [{"Principal": {"DataLakePrincipalIdentifier": "IAM_ALLOWED_PRINCIPALS"}, "Permissions": ["ALL"]}]
+    return {
+        "Description": "Federated catalog for S3 Tables",
+        "FederatedCatalog": {
+            "Identifier": f"arn:aws:s3tables:{region}:{account_id}:bucket/*",
+            "ConnectionName": "aws:s3tables",
+        },
+        "CreateDatabaseDefaultPermissions": perms,
+        "CreateTableDefaultPermissions": perms,
+    }
+
+
+def ensure_s3tables_glue_catalog(
+    glue_client,
+    *,
+    account_id: str,
+    region: str,
+    apply: bool = False,
+    log: Callable[[str], None] | None = None,
+) -> dict[str, Any]:
+    """Ensure S3 Tables are mounted in Glue Data Catalog via s3tablescatalog.
+
+    Context needs tables under the S3 Tables catalog ARN. If the federated catalog
+    does not exist, create it with IAM access control (the documented Glue-only
+    integration path); no Lake Formation registration role is required.
+    """
+    def say(msg: str) -> None:
+        if log:
+            log(redact_aws_text(msg))
+
+    try:
+        glue_client.get_catalog(CatalogId=S3TABLES_GLUE_CATALOG_NAME)
+        say(f"Glue federated catalog {S3TABLES_GLUE_CATALOG_NAME} already exists")
+        return {"catalog_name": S3TABLES_GLUE_CATALOG_NAME, "present_before": True, "created_by_poc": False}
+    except Exception as exc:  # noqa: BLE001
+        if err_code(exc) not in ("EntityNotFoundException", "ResourceNotFoundException"):
+            raise
+    if not apply:
+        say(f"would create Glue federated catalog {S3TABLES_GLUE_CATALOG_NAME}")
+        return {"catalog_name": S3TABLES_GLUE_CATALOG_NAME, "present_before": False, "created_by_poc": False, "dry_run": True}
+    glue_client.create_catalog(
+        Name=S3TABLES_GLUE_CATALOG_NAME,
+        CatalogInput=build_s3tables_federated_catalog_input(account_id, region),
+    )
+    try:
+        glue_client.get_catalog(CatalogId=S3TABLES_GLUE_CATALOG_NAME)
+    except Exception as exc:  # noqa: BLE001
+        raise RuntimeError(f"created Glue catalog {S3TABLES_GLUE_CATALOG_NAME} but could not read it back ({err_code(exc)})") from exc
+    say(f"created Glue federated catalog {S3TABLES_GLUE_CATALOG_NAME}")
+    return {"catalog_name": S3TABLES_GLUE_CATALOG_NAME, "present_before": False, "created_by_poc": True}
+
+
 def parse_s3tables_identity(outputs: dict[str, str]) -> tuple[str, str]:
     """Return (account_id, table_bucket_name) from stack outputs without printing them."""
     bucket = outputs.get("TableBucketName", "")
@@ -317,16 +373,31 @@ def validate_retrieval_instructions(text: str) -> int:
     return length
 
 
-def build_s3tables_selectors(table_bucket_arn: str, table_bucket_name: str, namespace: str, mode: str = "arn") -> list[dict[str, Any]]:
+def build_s3tables_selectors(glue_catalog_arn: str, namespace: str, mode: str = "catalog") -> list[dict[str, Any]]:
+    """Scope selectors for the S3 Tables catalog connection.
+
+    Context CreateConnection rejects s3TableBucket/s3Namespace selector levels
+    (those are mapping pathSegments, not connection scope levels). The accepted
+    scoped selector is glueCatalog with the S3 Tables catalog ARN followed by
+    glueDatabase for the namespace; fallbacks are database-only and whole catalog.
+    """
     if mode == "none":
         return []
-    bucket_id = table_bucket_arn if mode == "arn" else table_bucket_name if mode == "name" else None
-    if not bucket_id:
-        raise ValueError(f"unknown s3tables scope mode: {mode}")
-    return [{"path": [{"level": "s3TableBucket", "id": bucket_id}, {"level": "s3Namespace", "id": namespace}]}]
+    if mode == "catalog":
+        return [
+            {
+                "path": [
+                    {"level": "glueCatalog", "id": glue_catalog_arn},
+                    {"level": "glueDatabase", "id": namespace},
+                ]
+            }
+        ]
+    if mode == "database":
+        return [{"path": [{"level": "glueDatabase", "id": namespace}]}]
+    raise ValueError(f"unknown s3tables scope mode: {mode}")
 
 
-def build_connection_specs(outputs: dict[str, str], region: str, *, s3tables_scope_mode: str = "arn") -> dict[str, dict[str, Any]]:
+def build_connection_specs(outputs: dict[str, str], region: str, *, s3tables_scope_mode: str = "catalog") -> dict[str, dict[str, Any]]:
     """Build CreateConnection/UpdateConnection specifications from stack outputs."""
     require = (
         "TableBucketArn",
@@ -346,17 +417,18 @@ def build_connection_specs(outputs: dict[str, str], region: str, *, s3tables_sco
     data_role = outputs["ContextDataAccessRoleArn"]
 
     s3_selectors = build_s3tables_selectors(
-        outputs["TableBucketArn"], outputs["TableBucketName"], namespace, s3tables_scope_mode
+        outputs["GlueS3TablesCatalogArn"], namespace, s3tables_scope_mode
     )
     specs: dict[str, dict[str, Any]] = {}
     specs["s3tables"] = {
         "name": CONNECTION_NAMES["s3tables"],
         "dataSource": {"type": "GLUE_DATA_CATALOG", "location": {"arn": outputs["GlueS3TablesCatalogArn"]}},
-        "scope": {"selectors": s3_selectors} if s3_selectors else None,
         "accessConfig": {"iamRole": {"roleArn": data_role}},
         "ingestionConfig": {"roleArn": outputs["ContextGlueIngestRoleArn"]},
         "tags": TAGS,
     }
+    if s3_selectors:
+        specs["s3tables"]["scope"] = {"selectors": s3_selectors}
     specs["dynamodb"] = {
         "name": CONNECTION_NAMES["dynamodb"],
         "dataSource": {"type": "GLUE_DATA_CATALOG", "location": {"arn": outputs["GlueConnectionArn"]}},
@@ -471,9 +543,12 @@ def flatten_properties(props: dict[str, Any] | None) -> dict[str, Any]:
 
 
 def _extract_term_local(node_id: str) -> str:
-    if "#" in node_id:
-        return node_id.rsplit("#", 1)[-1]
-    return node_id.rsplit("/", 1)[-1]
+    text = unquote(node_id)
+    if text.startswith("iri:"):
+        text = text[len("iri:"):]
+    if "#" in text:
+        return text.rsplit("#", 1)[-1]
+    return text.rsplit("/", 1)[-1]
 
 
 def _find_table_in_text(text: str, table_names: list[str]) -> str | None:
@@ -521,9 +596,14 @@ def analyze_grounding_proposal(
 
     def endpoint_term(node_id: str) -> tuple[str | None, str | None]:
         """Return (kind, local) where kind is class/property/None."""
+        decoded = unquote(node_id)
         local = _extract_term_local(node_id)
-        is_ontology_node = "ontology-schema:" in node_id or node_id.startswith("https://example.org/corp-intel#")
-        if is_ontology_node or node_id.startswith("ontology:"):
+        is_ontology_node = (
+            node_id.startswith(("iri:", "ontology-schema:", "ontology:", "https://example.org/corp-intel#", "http://example.org/corp-intel#"))
+            or "ontology-schema:" in node_id
+            or "ontology-schema:" in decoded
+        )
+        if is_ontology_node:
             if local in ontology_classes:
                 return "class", local
             if local in ontology_properties:
@@ -717,10 +797,12 @@ class ContextProvisioner:
         task_timeout: float = 600.0,
         connection_timeout: float = 300.0,
         agent_context_timeout: float = 600.0,
-        s3tables_scope_mode: str = "arn",
+        s3tables_scope_mode: str = "catalog",
         hold_direct_changes: bool = False,
+        glue_client=None,
     ):
         self.client = client
+        self.glue_client = glue_client
         self.region = region
         self.outputs = outputs
         self.state_path = state_path
@@ -891,7 +973,7 @@ class ContextProvisioner:
         connections = self._list_connections()
         existing = next((c for c in connections if c.get("name") == spec["name"]), None)
         if existing is None:
-            created = self.client.create_connection(**spec)
+            created = self.client.create_connection(**{k: v for k, v in spec.items() if v is not None})
             conn_id = created["id"]
             conn = self._wait_connection_active(conn_id)
             self.log("connections", f"created {spec['name']} status={conn.get('status')}")
@@ -940,8 +1022,25 @@ class ContextProvisioner:
             ])
             return {"dry_run": True}
 
-        # S3 Tables selector fallback: try requested mode, then name, then whole catalog.
-        modes = [self.s3tables_scope_mode] + [m for m in ("name", "none") if m != self.s3tables_scope_mode]
+        # S3 Tables are exposed to Context through the Glue s3tablescatalog federated
+        # catalog. Ensure it exists before creating the Glue catalog connection.
+        if self.glue_client is not None:
+            account_id, _ = parse_s3tables_identity(self.outputs)
+            prev = self.state.get("s3tables_glue_integration") or {}
+            info = ensure_s3tables_glue_catalog(
+                self.glue_client,
+                account_id=account_id,
+                region=self.region,
+                apply=self.apply,
+                log=lambda m: self.log(stage, m),
+            )
+            info["created_by_poc"] = bool(prev.get("created_by_poc") or info.get("created_by_poc"))
+            info["recorded_at"] = now_iso()
+            self.state["s3tables_glue_integration"] = info
+            self._save()
+
+        # S3 Tables selector fallback: try requested mode, then database-only, then whole catalog.
+        modes = [self.s3tables_scope_mode] + [m for m in ("database", "none") if m != self.s3tables_scope_mode]
         last_error: Exception | None = None
         for mode in modes:
             try:
@@ -954,7 +1053,7 @@ class ContextProvisioner:
             except Exception as exc:  # noqa: BLE001
                 code = err_code(exc)
                 if code in ("ValidationException", "ConflictException") and mode != modes[-1]:
-                    self.log(stage, f"s3tables scope mode={mode} rejected ({code}); trying fallback")
+                    self.log(stage, f"s3tables scope mode={mode} rejected ({code}): {err_message(exc)}; trying fallback")
                     last_error = exc
                     continue
                 raise
@@ -1135,12 +1234,38 @@ class ContextProvisioner:
             if allow_already_imported and full.get("statusReasonCode") == "ONTOLOGY_ALREADY_IMPORTED":
                 self.log("tasks", f"ontology already imported for {task_type}; reusing task record")
                 return self._record_task(key, full)
-        resp = self.client.start_task(
-            agentContextId=ac_id,
-            description=description,
-            inputConfiguration=input_configuration,
-            accessControlConfig={"accessControlList": [{"access": "ALLOW", "principalId": "*"}]},
-        )
+        try:
+            resp = self.client.start_task(
+                agentContextId=ac_id,
+                description=description,
+                inputConfiguration=input_configuration,
+                accessControlConfig={"accessControlList": [{"access": "ALLOW", "principalId": "*"}]},
+            )
+        except Exception as exc:  # noqa: BLE001
+            # The custom ontology is already loaded through the KB connection
+            # mapping; StartTask importOntology then fails with ConflictException
+            # ("already loaded through connection"). Treat that as success and
+            # proceed to grounding proposal review.
+            if (
+                allow_already_imported
+                and err_code(exc) == "ConflictException"
+                and "already loaded" in str(exc).lower()
+            ):
+                self.log("tasks", f"{task_type} skipped: ontology already loaded through connection mapping")
+                info = {
+                    "id": None,
+                    "type": task_type,
+                    "status": "ALREADY_LOADED",
+                    "statusReasonCode": "LOADED_VIA_CONNECTION",
+                    "description": description,
+                    "statistics": {},
+                    "outputs": [],
+                    "recorded_at": now_iso(),
+                }
+                self.state.setdefault("tasks", {})[key] = info
+                self._save()
+                return info
+            raise
         task_id = resp["id"]
         self.log("tasks", f"started {task_type} task {task_id}")
         full = self._wait_task(ac_id, task_id)
@@ -1896,7 +2021,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--inspect-only", action="store_true", help="grounding stage: only list/dump pending proposals (read-only)")
     parser.add_argument("--import-only", action="store_true", help="grounding stage: only ensure the ontology import task and return before reviewing proposals")
     parser.add_argument("--hold-direct-changes", action="store_true", help="optional demo: associate the direct-modification curation policy before instructions")
-    parser.add_argument("--s3tables-scope", default="arn", choices=["arn", "name", "none"], help="s3TableBucket selector id mode (with automatic fallback)")
+    parser.add_argument("--s3tables-scope", default="catalog", choices=["catalog", "database", "none"], help="S3 Tables connection scope mode (with automatic fallback)")
     parser.add_argument("--region", default="us-east-1")
     parser.add_argument("--profile", default=None)
     parser.add_argument("--grounding-timeout", type=float, default=900.0)
@@ -1955,6 +2080,9 @@ def main(argv: list[str] | None = None) -> int:
             validate_retrieval_instructions(RETRIEVAL_INSTRUCTIONS_PATH.read_text(encoding="utf-8").strip())
 
     _, client = make_context_client(args.region, args.profile)
+    glue_client = None
+    if args.stage in ("connections", "all"):
+        glue_client = make_boto3_session(args.region, args.profile).client("glue")
     provisioner = ContextProvisioner(
         client,
         region=args.region,
@@ -1966,6 +2094,7 @@ def main(argv: list[str] | None = None) -> int:
         poll_interval=args.grounding_poll if args.stage == "grounding" else 8.0,
         s3tables_scope_mode=args.s3tables_scope,
         hold_direct_changes=args.hold_direct_changes,
+        glue_client=glue_client,
     )
     try:
         if args.stage == "grounding" and args.import_only:

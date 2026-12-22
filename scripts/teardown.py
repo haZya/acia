@@ -28,8 +28,10 @@ from typing import Any
 from aws_state import STACK_NAME, fetch_and_save_stack_outputs
 from common import PROJECT_ROOT, make_boto3_session, redact_aws_text, resolve_aws_profile, utc_now, write_json
 from context_provision import (
+    S3TABLES_GLUE_CATALOG_NAME,
     STATE_PATH as CONTEXT_STATE_PATH,
     cleanup_context_resources,
+    load_state as load_context_state,
     verify_context_clean,
 )
 
@@ -219,6 +221,55 @@ def verify_clean(session, region: str) -> dict[str, Any]:
     }
 
 
+def cleanup_s3tables_glue_catalog(session, state_path: Path = CONTEXT_STATE_PATH) -> dict[str, Any]:
+    """Delete the s3tablescatalog federated catalog only if this PoC created it."""
+    state = load_context_state(state_path)
+    info = state.get("s3tables_glue_integration") or {}
+    if not info.get("created_by_poc"):
+        return {"action": "not-created-by-poc", "ok": True}
+    glue = session.client("glue")
+    try:
+        glue.delete_catalog(CatalogId=S3TABLES_GLUE_CATALOG_NAME)
+    except Exception as exc:  # noqa: BLE001
+        code = getattr(exc, "response", {}).get("Error", {}).get("Code", type(exc).__name__)
+        if code in ("EntityNotFoundException", "ResourceNotFoundException"):
+            return {"action": "already-absent", "ok": True}
+        return {"action": "delete-failed", "code": code, "ok": False}
+    deadline = time.monotonic() + 120
+    while True:
+        try:
+            glue.get_catalog(CatalogId=S3TABLES_GLUE_CATALOG_NAME)
+        except Exception as exc:  # noqa: BLE001
+            code = getattr(exc, "response", {}).get("Error", {}).get("Code", type(exc).__name__)
+            if code in ("EntityNotFoundException", "ResourceNotFoundException"):
+                return {"action": "deleted", "ok": True}
+        if time.monotonic() >= deadline:
+            return {"action": "delete-requested-not-verified", "ok": False}
+        time.sleep(5)
+
+
+def apply_glue_discovery_post_state(glue_client, pre_state_path: Path) -> dict[str, Any]:
+    """Restore Glue Data Catalog auto-discovery to the recorded pre-state."""
+    if not pre_state_path.exists():
+        return {"action": "no-pre-state", "ok": True}
+    pre = json.loads(pre_state_path.read_text(encoding="utf-8"))
+    want = pre.get("mode")
+    if want not in ("OPTED_IN", "OPTED_OUT"):
+        return {"action": "invalid-pre-state", "ok": False}
+    current = glue_client.get_catalog_discovery().get("Mode")
+    if current == want:
+        return {"action": "noop-already-at-pre-state", "mode": current, "ok": True}
+    glue_client.put_catalog_discovery(Mode=want)
+    deadline = time.monotonic() + 60
+    while True:
+        now_mode = glue_client.get_catalog_discovery().get("Mode")
+        if now_mode == want:
+            return {"action": "restored", "from": current, "to": now_mode, "ok": True}
+        if time.monotonic() >= deadline:
+            return {"action": "restore-not-verified", "from": current, "to": now_mode, "want": want, "ok": False}
+        time.sleep(3)
+
+
 def apply_tracing_post_state(region: str, profile: str | None) -> dict[str, Any]:
     env = os.environ.copy()
     if profile:
@@ -249,8 +300,9 @@ def main(argv: list[str] | None = None) -> int:
         print("  2. empty versioned raw and KB S3 buckets (all versions/delete markers)")
         print("  3. delete Iceberg tables in S3 Tables namespace corp_intel")
         print("  4. cdk destroy corp-intel-poc-data and wait for DELETE_COMPLETE")
-        print("  5. verify no corp-intel-poc-* resources remain (S3, S3 Tables, DynamoDB, Glue, IAM, KB, Context)")
-        print("  6. apply Transaction Search post-state rule (toggle_tracing.py off --apply)")
+        print("  5. delete PoC-created Glue s3tablescatalog federated catalog (if recorded)")
+        print("  6. verify no corp-intel-poc-* resources remain (S3, S3 Tables, DynamoDB, Glue, IAM, KB, Context)")
+        print("  7. apply Transaction Search and Glue catalog discovery post-state rules")
         print("Re-run with --apply after explicit approval. Local snapshot/curated/KB/artifacts/context-state are kept.")
         return 0
 
@@ -338,6 +390,11 @@ def main(argv: list[str] | None = None) -> int:
         report["steps"]["cdk_destroy"] = "stack-not-found"
         print("Stack not found; nothing to destroy.")
 
+    # Delete the PoC-created Glue S3 Tables federated catalog after the stack is gone.
+    s3tables_catalog_cleanup = cleanup_s3tables_glue_catalog(session, CONTEXT_STATE_PATH)
+    report["steps"]["s3tables_glue_catalog_cleanup"] = s3tables_catalog_cleanup
+    print(f"S3 Tables Glue catalog cleanup: {s3tables_catalog_cleanup}")
+
     # Wait briefly for asynchronous KB deletion to settle before verification.
     deadline = time.monotonic() + 300
     clean_info: dict[str, Any] = {}
@@ -355,9 +412,21 @@ def main(argv: list[str] | None = None) -> int:
     report["steps"]["tracing_post_state"] = tracing
     print(f"Tracing post-state: {tracing['output'].splitlines()[-1] if tracing['output'] else tracing['exit_code']}")
 
+    glue_post = apply_glue_discovery_post_state(
+        session.client("glue"),
+        PROJECT_ROOT / "artifacts" / "phase2" / "glue-discovery-pre-state.json",
+    )
+    report["steps"]["glue_discovery_post_state"] = glue_post
+    print(f"Glue catalog discovery post-state: {glue_post}")
+
     report["completed_at"] = utc_now()
     report["elapsed_seconds"] = round(time.time() - started, 1)
-    report["ok"] = bool(clean_info.get("clean", True) and tracing["exit_code"] == 0)
+    report["ok"] = bool(
+        clean_info.get("clean", True)
+        and tracing["exit_code"] == 0
+        and s3tables_catalog_cleanup.get("ok", True)
+        and glue_post.get("ok", True)
+    )
     PHASE1_ARTIFACTS.mkdir(parents=True, exist_ok=True)
     write_json(PHASE1_ARTIFACTS / "teardown_report.json", report)
     print(f"Teardown report: artifacts/phase1/teardown_report.json (ok={report['ok']})")

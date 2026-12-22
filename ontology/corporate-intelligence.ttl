@@ -3,6 +3,7 @@
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
 @prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix schema: <https://schema.org/> .
 @prefix sh: <http://www.w3.org/ns/shacl#> .
 @prefix skos: <http://www.w3.org/2004/02/skos/core#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
@@ -16,10 +17,11 @@
 #
 # Notes for AWS Context:
 # - Everything is in one Turtle file; no imports are used.
-# - Every class declares its own string identity property (<className>Id) and
-#   its own free-text label property (<className>Name or <className>Title),
-#   because AWS Context does not inherit identity/label properties for
-#   extraction. Node IDs are frozen at ontology publication.
+# - Every class declares its own string identity property (<className>Id); the
+#   shared free-text ci:name property is scoped to every class, because AWS
+#   Context does not inherit identity/label properties for extraction and
+#   expects a name/label/title property on each class. Node IDs are frozen at
+#   ontology publication.
 # - Business rules R1-R6 and the optional demo rule R7 are attached to their
 #   classes as SHACL shapes and explained in plain-language rdfs:comment
 #   strings. AWS Context passes rules to its retrieval agent as guidance; the
@@ -32,10 +34,9 @@
 ##############################################################################
 
 ci: a owl:Ontology ;
-    dcterms:title "Amazon Corporate Intelligence Assistant ontology" ;
     dcterms:description "Business ontology for Amazon.com, Inc. corporate intelligence: segments, financial metrics, XBRL facts, curated segment metrics, corporate events and source documents." ;
     dcterms:created "2026-12-21"^^xsd:date ;
-    owl:versionInfo "1.0.0" ;
+    owl:versionInfo "1.0.1" ;
     rdfs:label "Amazon corporate intelligence ontology" ;
     rdfs:comment "Custom ontology for the ACIA PoC. Covers Amazon.com, Inc. (ticker AMZN), its three reportable segments, financial metrics and facts, curated quarterly segment metrics, typed corporate events, and evidence documents in the frozen snapshot dated 2026-12-19." .
 
@@ -66,8 +67,9 @@ ci:Counterparty a owl:Class ;
 ci:ReportableSegment a owl:Class ;
     rdfs:label "ReportableSegment" ;
     skos:altLabel "Segment" , "Business segment" , "AWS segment" ;
-    skos:definition "One of Amazon's three reportable segments: North America, International, or AWS. In the segment tables, segment revenue and operating income are reported for each of these three segments." ;
-    rdfs:comment "Rule R2 (reportable segments and reconciliation): The reportable segments are North America, International, and AWS. The FY2025 Form 10-K (filed 2026-02-06, accession 0001018724-26-000004), Note 10 - Segment Information, states: 'We have organized our operations into three segments: North America, International, and AWS. We allocate to segment results the operating expenses Fulfillment, Technology and infrastructure, Sales and marketing, and General and administrative based on usage, which is generally reflected in the segment in which the costs are incurred.' It also states: 'There are no internal revenue transactions between our reportable segments. Our chief operating decision maker (CODM) is our President and Chief Executive Officer. Our CODM regularly reviews consolidated net sales, consolidated operating expenses, and consolidated operating income (loss) by segment.' The segment table reconciles to consolidated net income, and at the consolidated level segment operating income sums to consolidated operating income. Use the segment definitions and reconciliation exactly as stated in the latest 10-K segment note." .
+    skos:definition "One of Amazon's three reportable segments: North America, International, or AWS. Segment revenue and operating income are reported for each of these three segments in the segment_quarterly table." ;
+    skos:note "R2 wording verified against the FY2025 Form 10-K (filed 2026-02-06, accession 0001018724-26-000004), Note 10 - Segment Information: operations are organized into North America, International, and AWS; operating expenses Fulfillment, Technology and infrastructure, Sales and marketing, and General and administrative are allocated to segments based on usage; there are no internal revenue transactions between reportable segments; the CODM (President and CEO) regularly reviews consolidated net sales, consolidated operating expenses, and consolidated operating income (loss) by segment; the segment table reconciles to consolidated net income." ;
+    rdfs:comment "Rule R2 (reportable segments and reconciliation): The reportable segments are North America, International, and AWS. The FY2025 Form 10-K (filed 2026-02-06, accession 0001018724-26-000004), Note 10 - Segment Information, allocates operating expenses (Fulfillment, Technology and infrastructure, Sales and marketing, General and administrative) to segments based on usage. There are no internal revenue transactions between reportable segments. The CODM (President and CEO) regularly reviews consolidated net sales, consolidated operating expenses, and consolidated operating income (loss) by segment. Segment operating income sums to consolidated operating income. Use the segment definitions and reconciliation exactly as stated in the latest 10-K segment note." .
 
 ci:Executive a owl:Class ;
     rdfs:label "Executive" ;
@@ -179,8 +181,8 @@ ci:NetSalesMetric a owl:Class ;
     rdfs:subClassOf ci:FinancialMetric ;
     rdfs:label "NetSalesMetric" ;
     skos:altLabel "Revenue" , "Total revenue" , "Total sales" , "Net sales" ;
-    skos:definition "Net sales (commonly called revenue, total revenue, or total sales): Amazon's consolidated net sales, total product and service sales net of returns and assessed taxes, as reported in the consolidated statements of operations and in the revenue recognition note of the Form 10-K. If a question asks for Amazon's revenue without naming a segment, use consolidated net sales; if the question names a segment, use that segment's revenue." ;
-    rdfs:comment "Rule R1 (terminology): When a question asks for Amazon's revenue without naming a segment, answer with consolidated net sales: total product and service sales, net of returns and assessed taxes, as reported for the consolidated entity. If the question names a segment (North America, International, or AWS), use that segment's revenue. In the financial_facts table, RevenueFromContractWithCustomerExcludingAssessedTax is the current tag and SalesRevenueNet is the legacy tag (deprecated 2018-01-31); prefer the current tag when both exist for a period and never add both for the same period." .
+    skos:definition "Net sales (commonly called revenue, total revenue, or total sales): Amazon's consolidated net sales, total product and service sales net of returns and assessed taxes, as reported in the consolidated statements of operations and the Form 10-K revenue note. With no segment named, use consolidated net sales; if a segment is named, use that segment's revenue." ;
+    rdfs:comment "Rule R1 (terminology): When a question asks for Amazon's revenue without naming a segment, answer with consolidated net sales: total product and service sales, net of returns and assessed taxes. If the question names a segment (North America, International, or AWS), use that segment's revenue. In financial_facts, RevenueFromContractWithCustomerExcludingAssessedTax is the current tag and SalesRevenueNet is the legacy tag (deprecated 2018-01-31); prefer the current tag when both exist for a period and never add both for the same period." .
 
 ci:OperatingIncomeMetric a owl:Class ;
     rdfs:subClassOf ci:FinancialMetric ;
@@ -226,8 +228,8 @@ ci:ReportedFinancialFact a owl:Class ;
 ci:SegmentQuarterlyMetric a owl:Class ;
     rdfs:label "SegmentQuarterlyMetric" ;
     skos:altLabel "Segment metric" , "Segment result" , "segment_quarterly" ;
-    skos:definition "One curated quarterly or annual reportable-segment metric row from the corp_intel.segment_quarterly table: the revenue, operating income, and derived operating margin for North America, International, or AWS in a fiscal quarter or fiscal year, with its source accession and URL. All monetary values are in USD." ;
-    rdfs:comment "Rule R2 (segments): The reportable segments are North America, International, and AWS. Use the segment definitions and reconciliation exactly as stated in the latest 10-K segment note (FY2025 Form 10-K, Note 10 - Segment Information). Rule R4 (units): values are stored in USD, not millions or billions; state units clearly and keep as-stated document figures separate. Rule R6 (segment rows): Each quarterly segment row must come from a filing or earnings release and carry its source accession. The sum of the three segments' revenue agrees with consolidated net sales (within documented rounding); operating income can be negative, so do not clamp it at zero; operatingMarginPct is operatingIncomeUsd divided by revenueUsd times 100." .
+    skos:definition "One curated quarterly or annual reportable-segment metric row from corp_intel.segment_quarterly: revenue, operating income, and derived operating margin for North America, International, or AWS in a fiscal quarter or year, with source accession and URL. Monetary values are in USD." ;
+    rdfs:comment "Rule R2 (segments): segments are North America, International, and AWS; use the latest 10-K segment note definitions and reconciliation (FY2025 Form 10-K Note 10). Rule R4 (units): values are stored in USD, not millions or billions; state units. Rule R6 (segment rows): each row comes from a filing or earnings release and carries sourceAccession; segment revenue sums to consolidated net sales within rounding tolerance; operating income can be negative and must not be clamped at zero; operatingMarginPct is operatingIncomeUsd divided by revenueUsd times 100." .
 
 ##############################################################################
 # Classes: corporate events
@@ -236,8 +238,8 @@ ci:SegmentQuarterlyMetric a owl:Class ;
 ci:CorporateEvent a owl:Class ;
     rdfs:label "CorporateEvent" ;
     skos:altLabel "Event" , "Corporate event" , "corporate_events" ;
-    skos:definition "A corporate event in the curated corp_intel.corporate_events DynamoDB index, such as an acquisition, investment, partnership, infrastructure investment, financing, leadership change, capital return, workforce action, or regulatory action. Events are partitioned by eventCategory." ;
-    rdfs:comment "Rule R3 (event status): An ANNOUNCED event is not CLOSED. TERMINATED means the transaction will not occur. Only call an event closed or completed when the event record's status is CLOSED or COMPLETED and cite its source. Do not infer status or amounts from the title. Rule R4 (units): amountUsd is stored in USD; amountAsStated keeps the document's wording and unit. Never infer an event amount when amountUsd is null. Rule R5 (time): use eventDate for when the event was announced or occurred and statusAsOf for when its status was verified. Optional demo rule R7 (internal PoC dataset policy, not an Amazon fact): the retired materiality rule tagged only events of at least USD 1 billion as material; the current rule effective 2025-01-01 replaces it and tags events of at least USD 100 million or any AWS investment as material; apply the current rule and keep the retired rule for audit." .
+    skos:definition "A corporate event in the curated corp_intel.corporate_events DynamoDB index: an acquisition, investment, partnership, infrastructure investment, financing, leadership change, capital return, workforce action, or regulatory action." ;
+    rdfs:comment "Rule R3 (event status): ANNOUNCED is not CLOSED; TERMINATED means the transaction will not occur; only call an event CLOSED or COMPLETED when its status is CLOSED or COMPLETED and cite the source; do not infer status or amounts from the title. Rule R4 (units): amountUsd is in USD; keep amountAsStated for the document's wording and unit; never infer an amount when amountUsd is null. Rule R5 (time): eventDate is when the event occurred; statusAsOf is when its status was verified. Rule R7 (internal PoC dataset policy, not an Amazon fact): ci:materialityRuleCurrent replaces ci:materialityRuleRetired (retired 2025-01-01)." .
 
 ci:AcquisitionEvent a owl:Class ;
     rdfs:subClassOf ci:CorporateEvent ;
@@ -321,78 +323,86 @@ ci:materialityRuleCurrent a skos:Concept ;
 # Identity and label properties (declared on each class for AWS Context)
 ##############################################################################
 
+# Shared free-text display label property, scoped to every class. AWS Context
+# requires a property literally named name/label/title on each class for
+# SYNTHESIZED_LABEL-free extraction labels and semantic search.
+ci:name a owl:DatatypeProperty ;
+    rdfs:label "name" ;
+    rdfs:comment "Free-text display name or label of an instance of this class, used by AWS Context to name extracted instances and drive semantic search." ;
+    rdfs:range xsd:string ;
+    schema:domainIncludes ci:Organization ;
+    schema:domainIncludes ci:Company ;
+    schema:domainIncludes ci:Counterparty ;
+    schema:domainIncludes ci:ReportableSegment ;
+    schema:domainIncludes ci:Executive ;
+    schema:domainIncludes ci:FiscalPeriod ;
+    schema:domainIncludes ci:FiscalYear ;
+    schema:domainIncludes ci:FiscalQuarter ;
+    schema:domainIncludes ci:SourceDocument ;
+    schema:domainIncludes ci:FinancialFiling ;
+    schema:domainIncludes ci:AnnualReport ;
+    schema:domainIncludes ci:QuarterlyReport ;
+    schema:domainIncludes ci:CurrentReport ;
+    schema:domainIncludes ci:ProxyStatement ;
+    schema:domainIncludes ci:EarningsRelease ;
+    schema:domainIncludes ci:PressRelease ;
+    schema:domainIncludes ci:NewsArticle ;
+    schema:domainIncludes ci:FinancialMetric ;
+    schema:domainIncludes ci:NetSalesMetric ;
+    schema:domainIncludes ci:OperatingIncomeMetric ;
+    schema:domainIncludes ci:NetIncomeMetric ;
+    schema:domainIncludes ci:DilutedEPSMetric ;
+    schema:domainIncludes ci:OperatingCashFlowMetric ;
+    schema:domainIncludes ci:CapexMetric ;
+    schema:domainIncludes ci:ReportedFinancialFact ;
+    schema:domainIncludes ci:SegmentQuarterlyMetric ;
+    schema:domainIncludes ci:CorporateEvent ;
+    schema:domainIncludes ci:AcquisitionEvent ;
+    schema:domainIncludes ci:InvestmentEvent ;
+    schema:domainIncludes ci:PartnershipEvent ;
+    schema:domainIncludes ci:InfrastructureInvestmentEvent ;
+    schema:domainIncludes ci:FinancingEvent ;
+    schema:domainIncludes ci:LeadershipChangeEvent ;
+    schema:domainIncludes ci:CapitalReturnEvent ;
+    schema:domainIncludes ci:WorkforceEvent ;
+    schema:domainIncludes ci:RegulatoryEvent .
+
 ci:organizationId a owl:DatatypeProperty ; rdfs:domain ci:Organization ; rdfs:range xsd:string ; rdfs:label "organization ID" ; rdfs:comment "Stable string identifier for an Organization." .
-ci:organizationName a owl:DatatypeProperty ; rdfs:domain ci:Organization ; rdfs:range xsd:string ; rdfs:label "organization name" ; rdfs:comment "Human-readable name of an Organization, used as its display label." .
 ci:companyId a owl:DatatypeProperty ; rdfs:domain ci:Company ; rdfs:range xsd:string ; rdfs:label "company ID" ; rdfs:comment "Stable string identifier for a Company." .
-ci:companyName a owl:DatatypeProperty ; rdfs:domain ci:Company ; rdfs:range xsd:string ; rdfs:label "company name" ; rdfs:comment "Human-readable name of a Company, such as Amazon.com, Inc." .
 ci:counterpartyId a owl:DatatypeProperty ; rdfs:domain ci:Counterparty ; rdfs:range xsd:string ; rdfs:label "counterparty ID" ; rdfs:comment "Stable string identifier for a Counterparty." .
-ci:counterpartyName a owl:DatatypeProperty ; rdfs:domain ci:Counterparty ; rdfs:range xsd:string ; rdfs:label "counterparty name" ; rdfs:comment "Human-readable name of a Counterparty." .
 ci:reportableSegmentId a owl:DatatypeProperty ; rdfs:domain ci:ReportableSegment ; rdfs:range xsd:string ; rdfs:label "reportable segment ID" ; rdfs:comment "Stable string identifier for a ReportableSegment." .
-ci:segmentName a owl:DatatypeProperty ; rdfs:domain ci:ReportableSegment ; rdfs:range xsd:string ; rdfs:label "segment name" ; rdfs:comment "Name of a reportable segment: North America, International, or AWS." .
 ci:executiveId a owl:DatatypeProperty ; rdfs:domain ci:Executive ; rdfs:range xsd:string ; rdfs:label "executive ID" ; rdfs:comment "Stable string identifier for an Executive." .
-ci:executiveName a owl:DatatypeProperty ; rdfs:domain ci:Executive ; rdfs:range xsd:string ; rdfs:label "executive name" ; rdfs:comment "Full name of an Executive." .
 ci:fiscalPeriodId a owl:DatatypeProperty ; rdfs:domain ci:FiscalPeriod ; rdfs:range xsd:string ; rdfs:label "fiscal period ID" ; rdfs:comment "Stable string identifier for a FiscalPeriod." .
-ci:fiscalPeriodName a owl:DatatypeProperty ; rdfs:domain ci:FiscalPeriod ; rdfs:range xsd:string ; rdfs:label "fiscal period name" ; rdfs:comment "Display label for a FiscalPeriod, such as FY2025 or Q3 2026." .
 ci:fiscalYearId a owl:DatatypeProperty ; rdfs:domain ci:FiscalYear ; rdfs:range xsd:string ; rdfs:label "fiscal year ID" ; rdfs:comment "Stable string identifier for a FiscalYear." .
-ci:fiscalYearName a owl:DatatypeProperty ; rdfs:domain ci:FiscalYear ; rdfs:range xsd:string ; rdfs:label "fiscal year name" ; rdfs:comment "Display label for a FiscalYear, such as FY2025." .
 ci:fiscalQuarterId a owl:DatatypeProperty ; rdfs:domain ci:FiscalQuarter ; rdfs:range xsd:string ; rdfs:label "fiscal quarter ID" ; rdfs:comment "Stable string identifier for a FiscalQuarter." .
-ci:fiscalQuarterName a owl:DatatypeProperty ; rdfs:domain ci:FiscalQuarter ; rdfs:range xsd:string ; rdfs:label "fiscal quarter name" ; rdfs:comment "Display label for a FiscalQuarter, such as Q3 2026." .
 ci:sourceDocumentId a owl:DatatypeProperty ; rdfs:domain ci:SourceDocument ; rdfs:range xsd:string ; rdfs:label "source document ID" ; rdfs:comment "Stable string identifier for a SourceDocument." .
-ci:sourceDocumentTitle a owl:DatatypeProperty ; rdfs:domain ci:SourceDocument ; rdfs:range xsd:string ; rdfs:label "source document title" ; rdfs:comment "Title of a SourceDocument, used as its display label." .
 ci:financialFilingId a owl:DatatypeProperty ; rdfs:domain ci:FinancialFiling ; rdfs:range xsd:string ; rdfs:label "financial filing ID" ; rdfs:comment "Stable string identifier for a FinancialFiling." .
-ci:financialFilingTitle a owl:DatatypeProperty ; rdfs:domain ci:FinancialFiling ; rdfs:range xsd:string ; rdfs:label "financial filing title" ; rdfs:comment "Title of a FinancialFiling, used as its display label." .
 ci:annualReportId a owl:DatatypeProperty ; rdfs:domain ci:AnnualReport ; rdfs:range xsd:string ; rdfs:label "annual report ID" ; rdfs:comment "Stable string identifier for an AnnualReport." .
-ci:annualReportTitle a owl:DatatypeProperty ; rdfs:domain ci:AnnualReport ; rdfs:range xsd:string ; rdfs:label "annual report title" ; rdfs:comment "Title of an AnnualReport, used as its display label." .
 ci:quarterlyReportId a owl:DatatypeProperty ; rdfs:domain ci:QuarterlyReport ; rdfs:range xsd:string ; rdfs:label "quarterly report ID" ; rdfs:comment "Stable string identifier for a QuarterlyReport." .
-ci:quarterlyReportTitle a owl:DatatypeProperty ; rdfs:domain ci:QuarterlyReport ; rdfs:range xsd:string ; rdfs:label "quarterly report title" ; rdfs:comment "Title of a QuarterlyReport, used as its display label." .
 ci:currentReportId a owl:DatatypeProperty ; rdfs:domain ci:CurrentReport ; rdfs:range xsd:string ; rdfs:label "current report ID" ; rdfs:comment "Stable string identifier for a CurrentReport." .
-ci:currentReportTitle a owl:DatatypeProperty ; rdfs:domain ci:CurrentReport ; rdfs:range xsd:string ; rdfs:label "current report title" ; rdfs:comment "Title of a CurrentReport, used as its display label." .
 ci:proxyStatementId a owl:DatatypeProperty ; rdfs:domain ci:ProxyStatement ; rdfs:range xsd:string ; rdfs:label "proxy statement ID" ; rdfs:comment "Stable string identifier for a ProxyStatement." .
-ci:proxyStatementTitle a owl:DatatypeProperty ; rdfs:domain ci:ProxyStatement ; rdfs:range xsd:string ; rdfs:label "proxy statement title" ; rdfs:comment "Title of a ProxyStatement, used as its display label." .
 ci:earningsReleaseId a owl:DatatypeProperty ; rdfs:domain ci:EarningsRelease ; rdfs:range xsd:string ; rdfs:label "earnings release ID" ; rdfs:comment "Stable string identifier for an EarningsRelease." .
-ci:earningsReleaseTitle a owl:DatatypeProperty ; rdfs:domain ci:EarningsRelease ; rdfs:range xsd:string ; rdfs:label "earnings release title" ; rdfs:comment "Title of an EarningsRelease, used as its display label." .
 ci:pressReleaseId a owl:DatatypeProperty ; rdfs:domain ci:PressRelease ; rdfs:range xsd:string ; rdfs:label "press release ID" ; rdfs:comment "Stable string identifier for a PressRelease." .
-ci:pressReleaseTitle a owl:DatatypeProperty ; rdfs:domain ci:PressRelease ; rdfs:range xsd:string ; rdfs:label "press release title" ; rdfs:comment "Title of a PressRelease, used as its display label." .
 ci:newsArticleId a owl:DatatypeProperty ; rdfs:domain ci:NewsArticle ; rdfs:range xsd:string ; rdfs:label "news article ID" ; rdfs:comment "Stable string identifier for a NewsArticle." .
-ci:newsArticleTitle a owl:DatatypeProperty ; rdfs:domain ci:NewsArticle ; rdfs:range xsd:string ; rdfs:label "news article title" ; rdfs:comment "Title of a NewsArticle, used as its display label." .
 ci:financialMetricId a owl:DatatypeProperty ; rdfs:domain ci:FinancialMetric ; rdfs:range xsd:string ; rdfs:label "financial metric ID" ; rdfs:comment "Stable string identifier for a FinancialMetric." .
-ci:financialMetricName a owl:DatatypeProperty ; rdfs:domain ci:FinancialMetric ; rdfs:range xsd:string ; rdfs:label "financial metric name" ; rdfs:comment "Display label for a FinancialMetric." .
 ci:netSalesMetricId a owl:DatatypeProperty ; rdfs:domain ci:NetSalesMetric ; rdfs:range xsd:string ; rdfs:label "net sales metric ID" ; rdfs:comment "Stable string identifier for a NetSalesMetric." .
-ci:netSalesMetricName a owl:DatatypeProperty ; rdfs:domain ci:NetSalesMetric ; rdfs:range xsd:string ; rdfs:label "net sales metric name" ; rdfs:comment "Display label for a NetSalesMetric, such as Net sales." .
 ci:operatingIncomeMetricId a owl:DatatypeProperty ; rdfs:domain ci:OperatingIncomeMetric ; rdfs:range xsd:string ; rdfs:label "operating income metric ID" ; rdfs:comment "Stable string identifier for an OperatingIncomeMetric." .
-ci:operatingIncomeMetricName a owl:DatatypeProperty ; rdfs:domain ci:OperatingIncomeMetric ; rdfs:range xsd:string ; rdfs:label "operating income metric name" ; rdfs:comment "Display label for an OperatingIncomeMetric." .
 ci:netIncomeMetricId a owl:DatatypeProperty ; rdfs:domain ci:NetIncomeMetric ; rdfs:range xsd:string ; rdfs:label "net income metric ID" ; rdfs:comment "Stable string identifier for a NetIncomeMetric." .
-ci:netIncomeMetricName a owl:DatatypeProperty ; rdfs:domain ci:NetIncomeMetric ; rdfs:range xsd:string ; rdfs:label "net income metric name" ; rdfs:comment "Display label for a NetIncomeMetric." .
-ci:dilutedEpsMetricId a owl:DatatypeProperty ; rdfs:domain ci:DilutedEPSMetric ; rdfs:range xsd:string ; rdfs:label "diluted EPS metric ID" ; rdfs:comment "Stable string identifier for a DilutedEPSMetric." .
-ci:dilutedEpsMetricName a owl:DatatypeProperty ; rdfs:domain ci:DilutedEPSMetric ; rdfs:range xsd:string ; rdfs:label "diluted EPS metric name" ; rdfs:comment "Display label for a DilutedEPSMetric." .
+ci:dilutedEpsmetricId a owl:DatatypeProperty ; rdfs:domain ci:DilutedEPSMetric ; rdfs:range xsd:string ; rdfs:label "diluted EPS metric ID" ; rdfs:comment "Stable string identifier for a DilutedEPSMetric." .
 ci:operatingCashFlowMetricId a owl:DatatypeProperty ; rdfs:domain ci:OperatingCashFlowMetric ; rdfs:range xsd:string ; rdfs:label "operating cash flow metric ID" ; rdfs:comment "Stable string identifier for an OperatingCashFlowMetric." .
-ci:operatingCashFlowMetricName a owl:DatatypeProperty ; rdfs:domain ci:OperatingCashFlowMetric ; rdfs:range xsd:string ; rdfs:label "operating cash flow metric name" ; rdfs:comment "Display label for an OperatingCashFlowMetric." .
 ci:capexMetricId a owl:DatatypeProperty ; rdfs:domain ci:CapexMetric ; rdfs:range xsd:string ; rdfs:label "capex metric ID" ; rdfs:comment "Stable string identifier for a CapexMetric." .
-ci:capexMetricName a owl:DatatypeProperty ; rdfs:domain ci:CapexMetric ; rdfs:range xsd:string ; rdfs:label "capex metric name" ; rdfs:comment "Display label for a CapexMetric." .
 ci:reportedFinancialFactId a owl:DatatypeProperty ; rdfs:domain ci:ReportedFinancialFact ; rdfs:range xsd:string ; rdfs:label "reported financial fact ID" ; rdfs:comment "Stable string identifier for a ReportedFinancialFact (fact_key)." .
-ci:reportedFinancialFactName a owl:DatatypeProperty ; rdfs:domain ci:ReportedFinancialFact ; rdfs:range xsd:string ; rdfs:label "reported financial fact name" ; rdfs:comment "Display label for a ReportedFinancialFact." .
 ci:segmentQuarterlyMetricId a owl:DatatypeProperty ; rdfs:domain ci:SegmentQuarterlyMetric ; rdfs:range xsd:string ; rdfs:label "segment quarterly metric ID" ; rdfs:comment "Stable string identifier for a SegmentQuarterlyMetric." .
-ci:segmentQuarterlyMetricName a owl:DatatypeProperty ; rdfs:domain ci:SegmentQuarterlyMetric ; rdfs:range xsd:string ; rdfs:label "segment quarterly metric name" ; rdfs:comment "Display label for a SegmentQuarterlyMetric." .
 ci:corporateEventId a owl:DatatypeProperty ; rdfs:domain ci:CorporateEvent ; rdfs:range xsd:string ; rdfs:label "corporate event ID" ; rdfs:comment "Stable string identifier for a CorporateEvent." .
-ci:corporateEventTitle a owl:DatatypeProperty ; rdfs:domain ci:CorporateEvent ; rdfs:range xsd:string ; rdfs:label "corporate event title" ; rdfs:comment "Short title of a CorporateEvent, used as its display label." .
 ci:acquisitionEventId a owl:DatatypeProperty ; rdfs:domain ci:AcquisitionEvent ; rdfs:range xsd:string ; rdfs:label "acquisition event ID" ; rdfs:comment "Stable string identifier for an AcquisitionEvent." .
-ci:acquisitionEventTitle a owl:DatatypeProperty ; rdfs:domain ci:AcquisitionEvent ; rdfs:range xsd:string ; rdfs:label "acquisition event title" ; rdfs:comment "Display label for an AcquisitionEvent." .
 ci:investmentEventId a owl:DatatypeProperty ; rdfs:domain ci:InvestmentEvent ; rdfs:range xsd:string ; rdfs:label "investment event ID" ; rdfs:comment "Stable string identifier for an InvestmentEvent." .
-ci:investmentEventTitle a owl:DatatypeProperty ; rdfs:domain ci:InvestmentEvent ; rdfs:range xsd:string ; rdfs:label "investment event title" ; rdfs:comment "Display label for an InvestmentEvent." .
 ci:partnershipEventId a owl:DatatypeProperty ; rdfs:domain ci:PartnershipEvent ; rdfs:range xsd:string ; rdfs:label "partnership event ID" ; rdfs:comment "Stable string identifier for a PartnershipEvent." .
-ci:partnershipEventTitle a owl:DatatypeProperty ; rdfs:domain ci:PartnershipEvent ; rdfs:range xsd:string ; rdfs:label "partnership event title" ; rdfs:comment "Display label for a PartnershipEvent." .
 ci:infrastructureInvestmentEventId a owl:DatatypeProperty ; rdfs:domain ci:InfrastructureInvestmentEvent ; rdfs:range xsd:string ; rdfs:label "infrastructure investment event ID" ; rdfs:comment "Stable string identifier for an InfrastructureInvestmentEvent." .
-ci:infrastructureInvestmentEventTitle a owl:DatatypeProperty ; rdfs:domain ci:InfrastructureInvestmentEvent ; rdfs:range xsd:string ; rdfs:label "infrastructure investment event title" ; rdfs:comment "Display label for an InfrastructureInvestmentEvent." .
 ci:financingEventId a owl:DatatypeProperty ; rdfs:domain ci:FinancingEvent ; rdfs:range xsd:string ; rdfs:label "financing event ID" ; rdfs:comment "Stable string identifier for a FinancingEvent." .
-ci:financingEventTitle a owl:DatatypeProperty ; rdfs:domain ci:FinancingEvent ; rdfs:range xsd:string ; rdfs:label "financing event title" ; rdfs:comment "Display label for a FinancingEvent." .
 ci:leadershipChangeEventId a owl:DatatypeProperty ; rdfs:domain ci:LeadershipChangeEvent ; rdfs:range xsd:string ; rdfs:label "leadership change event ID" ; rdfs:comment "Stable string identifier for a LeadershipChangeEvent." .
-ci:leadershipChangeEventTitle a owl:DatatypeProperty ; rdfs:domain ci:LeadershipChangeEvent ; rdfs:range xsd:string ; rdfs:label "leadership change event title" ; rdfs:comment "Display label for a LeadershipChangeEvent." .
 ci:capitalReturnEventId a owl:DatatypeProperty ; rdfs:domain ci:CapitalReturnEvent ; rdfs:range xsd:string ; rdfs:label "capital return event ID" ; rdfs:comment "Stable string identifier for a CapitalReturnEvent." .
-ci:capitalReturnEventTitle a owl:DatatypeProperty ; rdfs:domain ci:CapitalReturnEvent ; rdfs:range xsd:string ; rdfs:label "capital return event title" ; rdfs:comment "Display label for a CapitalReturnEvent." .
 ci:workforceEventId a owl:DatatypeProperty ; rdfs:domain ci:WorkforceEvent ; rdfs:range xsd:string ; rdfs:label "workforce event ID" ; rdfs:comment "Stable string identifier for a WorkforceEvent." .
-ci:workforceEventTitle a owl:DatatypeProperty ; rdfs:domain ci:WorkforceEvent ; rdfs:range xsd:string ; rdfs:label "workforce event title" ; rdfs:comment "Display label for a WorkforceEvent." .
 ci:regulatoryEventId a owl:DatatypeProperty ; rdfs:domain ci:RegulatoryEvent ; rdfs:range xsd:string ; rdfs:label "regulatory event ID" ; rdfs:comment "Stable string identifier for a RegulatoryEvent." .
-ci:regulatoryEventTitle a owl:DatatypeProperty ; rdfs:domain ci:RegulatoryEvent ; rdfs:range xsd:string ; rdfs:label "regulatory event title" ; rdfs:comment "Display label for a RegulatoryEvent." .
 
 ##############################################################################
 # Domain properties
@@ -402,7 +412,6 @@ ci:regulatoryEventTitle a owl:DatatypeProperty ; rdfs:domain ci:RegulatoryEvent 
 ci:ticker a owl:DatatypeProperty ; rdfs:domain ci:Company ; rdfs:range xsd:string ; rdfs:label "ticker" ; rdfs:comment "Stock ticker symbol of a Company; AMZN for Amazon.com, Inc." .
 ci:cik a owl:DatatypeProperty ; rdfs:domain ci:Company ; rdfs:range xsd:string ; rdfs:label "CIK" ; rdfs:comment "SEC Central Index Key of a Company; 0001018724 for Amazon.com, Inc." .
 ci:segmentCode a owl:DatatypeProperty ; rdfs:domain ci:ReportableSegment ; rdfs:range xsd:string ; rdfs:label "segment code" ; rdfs:comment "Short code for a reportable segment, such as NA, INTL, or AWS." .
-ci:roleTitle a owl:DatatypeProperty ; rdfs:domain ci:Executive ; rdfs:range xsd:string ; rdfs:label "role title" ; rdfs:comment "Executive or director role title held by an Executive, such as President and Chief Executive Officer." .
 ci:asOfDate a owl:DatatypeProperty ; rdfs:domain ci:Executive ; rdfs:range xsd:date ; rdfs:label "as-of date" ; rdfs:comment "Date on which an Executive's role statement was valid." .
 
 # --- Fiscal periods ---
@@ -533,7 +542,7 @@ ci:ReportableSegmentShape a sh:NodeShape ;
     rdfs:label "ReportableSegment rule R2" ;
     sh:targetClass ci:ReportableSegment ;
     sh:property [
-        sh:path ci:segmentName ;
+        sh:path ci:name ;
         sh:datatype xsd:string ;
         sh:minCount 1 ;
         sh:in ( "North America" "International" "AWS" ) ;

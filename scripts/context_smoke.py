@@ -89,9 +89,34 @@ DOC_FALLBACK_KEYWORDS = {
 
 SQL_EXPECTED = {
     "q01_latest_annual_net_sales": {"rows": 2, "checks": [(0, 1, 637_959_000_000), (1, 1, 716_924_000_000)]},
+    "q02_quarterly_net_sales": {
+        "rows": 6,
+        "checks": [(0, 2, 155_667_000_000), (5, 2, 201_944_000_000), (5, 3, 0.67)],
+    },
+    "q03_income_and_eps": {
+        "rows": 6,
+        "checks": [
+            (0, 6, 7.17),
+            (1, 6, 1.89),
+            (2, 6, 77_670_000_000),
+            (4, 6, 79_975_000_000),
+            (5, 6, 28_076_000_000),
+        ],
+    },
+    "q04_cash_flow_and_capex": {
+        "rows": 6,
+        "checks": [
+            (0, 2, 84_946_000_000),
+            (1, 2, 52_729_000_000),
+            (2, 2, 115_877_000_000),
+            (3, 2, 82_999_000_000),
+            (4, 2, 139_514_000_000),
+            (5, 2, 131_819_000_000),
+        ],
+    },
     "q05_latest_four_quarters_segments": {
         "rows": 12,
-        "contains": [(2025, "Q4", "AWS", 35_579_000_000, 12_465_000_000, 35.03)],
+        "contains": [(2025, "Q4", None, "AWS", 35_579_000_000, 12_465_000_000, 35.03, None)],
     },
     "q06_aws_share_of_net_sales": {
         "rows": 2,
@@ -104,6 +129,10 @@ SQL_EXPECTED = {
     "q08_point_in_time_annual_net_sales": {
         "rows": 1,
         "checks": [(0, 1, 637_959_000_000), (0, 2, "0001018724-25-000004")],
+    },
+    "q09_revenue_concept_overlap": {
+        "rows": 3,
+        "checks": [(0, 0, 2016), (0, 1, 20), (1, 0, 2017), (2, 2, 18)],
     },
     "q10_trailing_four_quarter_capex": {"rows": 1, "checks": [(0, 4, 215_192_000_000)]},
 }
@@ -534,115 +563,175 @@ def _simplify_search_items(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
+ONTOLOGY_CONCEPT_CLASSES = ("ReportableSegment", "CorporateEvent", "ReportedFinancialFact", "SegmentQuarterlyMetric")
+ONTOLOGY_IRI_PREFIX = "https://example.org/corp-intel#"
+TABLE_SEARCH_NAMES = (
+    "financial_facts",
+    "filings_index",
+    "segment_quarterly",
+    "corporate_events",
+    "corp-intel-poc-corporate-events",
+)
+
+
+def _raw_props(item: dict[str, Any]) -> dict[str, Any]:
+    return {k: _any_value_to_python(v) for k, v in (item.get("properties") or {}).items()}
+
+
+def _find_class_node(client, agent_context_id: str, cls: str) -> tuple[str | None, int]:
+    """Resolve an ontology class node id via keyword search on its IRI/name."""
+    searches_used = 0
+    for query in (f"{ONTOLOGY_IRI_PREFIX}{cls}", cls):
+        try:
+            searches_used += 1
+            resp = client.search_agent_context(
+                agentContextId=agent_context_id, query=query, searchType="KEYWORD", maxResults=30
+            )
+        except Exception:  # noqa: BLE001
+            continue
+        for item in resp.get("items") or []:
+            props = _raw_props(item)
+            if props.get("classLabel") == cls and str(item.get("nodeId", "")).startswith("ontology-schema:"):
+                return item["nodeId"], searches_used
+    return None, searches_used
+
+
+def _summarize_neighbor(item: dict[str, Any]) -> dict[str, Any]:
+    props = {
+        k: v
+        for k, v in _raw_props(item).items()
+        if not k.startswith(("ontologyAliases:", "ontologyDescription:", "ontologyLabel:", "ontologyStampVersion:", "aws:"))
+    }
+    edges = []
+    for pe in item.get("pathEdges") or []:
+        edge_props = {k: _any_value_to_python(v) for k, v in (pe.get("properties") or {}).items()}
+        edge_id = pe.get("edgeId") or {}
+        edges.append(
+            {
+                "from": _redact_node_id(edge_id.get("from")),
+                "to": _redact_node_id(edge_id.get("to")),
+                "edge_type": edge_props.get("edgeType"),
+            }
+        )
+    return {
+        "node_id": _redact_node_id(item.get("nodeId")),
+        "depth": item.get("depth"),
+        "node_type": props.get("nodeType"),
+        "class_label": props.get("classLabel"),
+        "node_name": redact_aws_text(str(props.get("nodeName") or props.get("name") or ""))[:200],
+        "table_name": props.get("tableName") or props.get("name") if props.get("nodeType") == "AWS::CONTEXT::TABLE" else None,
+        "edges": edges[:6],
+    }
+
+
 def run_graph_checks(client, agent_context_id: str, region: str, profile: str | None) -> dict[str, Any]:
     queries = ["net sales", "ReportableSegment", "CorporateEvent", "Anthropic", "corporate_events", "AWS segment"]
     searches: dict[str, Any] = {}
-    concept_nodes: dict[str, str] = {}
+    search_calls = 0
+    traverse_calls = 0
     for q in queries:
         started = time.time()
         try:
+            search_calls += 1
             resp = client.search_agent_context(
                 agentContextId=agent_context_id, query=q, searchType="AUTO", maxResults=10
             )
             items = resp.get("items") or []
-            simplified = _simplify_search_items(items)
-            searches[q] = {"latency_ms": int((time.time() - started) * 1000), "count": len(items), "items": simplified}
-            for item in simplified:
-                if item.get("term_kind") == "CLASS" and item.get("class_label") in (
-                    "ReportableSegment",
-                    "CorporateEvent",
-                    "ReportedFinancialFact",
-                    "SegmentQuarterlyMetric",
-                ):
-                    concept_nodes.setdefault(item["class_label"], item["node_id"])
+            searches[q] = {
+                "latency_ms": int((time.time() - started) * 1000),
+                "count": len(items),
+                "items": _simplify_search_items(items),
+            }
         except Exception as exc:  # noqa: BLE001
             searches[q] = {"error": f"{err_code(exc)}: {err_message(exc)}"}
 
-    # Also resolve ontology class nodes directly by querying their names.
-    for cls in ("ReportableSegment", "CorporateEvent", "ReportedFinancialFact", "SegmentQuarterlyMetric"):
-        if cls in concept_nodes:
-            continue
-        try:
-            resp = client.search_agent_context(
-                agentContextId=agent_context_id, query=cls, searchType="SEMANTIC", maxResults=10
-            )
-            for item in _simplify_search_items(resp.get("items") or []):
-                if item.get("class_label") == cls:
-                    concept_nodes[cls] = item["node_id"]
-                    break
-        except Exception:  # noqa: BLE001
-            pass
-
-    # Traversal examples: ReportableSegment and CorporateEvent -> neighbors
+    # Resolve ontology class nodes by exact IRI/name keyword search, then traverse
+    # one hop to find grounding links (MAPPED_TO) to table nodes.
+    class_nodes: dict[str, str] = {}
     traversals: dict[str, Any] = {}
-    for cls in ("ReportableSegment", "CorporateEvent", "ReportedFinancialFact", "SegmentQuarterlyMetric"):
-        node_id = concept_nodes.get(cls)
+    for cls in ONTOLOGY_CONCEPT_CLASSES:
+        node_id, used = _find_class_node(client, agent_context_id, cls)
+        search_calls += used
         if not node_id:
-            traversals[cls] = {"error": "concept node not found in search results"}
+            traversals[cls] = {"error": "concept class node not found"}
             continue
-        # Traverse needs the real node ID. Search results expose redacted IDs only
-        # for artifact summaries; use an unredacted lookup search to get the exact ID.
-        full_node_id = None
-        try:
-            resp = client.search_agent_context(
-                agentContextId=agent_context_id, query=cls, searchType="SEMANTIC", maxResults=20
-            )
-            for item in resp.get("items") or []:
-                props = item.get("properties") or {}
-                class_label = _any_value_to_python(props.get("classLabel"))
-                if class_label == cls and "ontology-schema:" in str(item.get("nodeId", "")):
-                    full_node_id = item["nodeId"]
-                    break
-        except Exception as exc:  # noqa: BLE001
-            traversals[cls] = {"error": f"search failed: {err_code(exc)}"}
-            continue
-        if not full_node_id:
-            traversals[cls] = {"error": "full concept node id not found"}
-            continue
+        class_nodes[cls] = node_id
         started = time.time()
         try:
+            traverse_calls += 1
             resp = client.traverse_agent_context(
                 agentContextId=agent_context_id,
-                nodeId=full_node_id,
-                traversalStrategy={"direction": "BOTH", "maxDepth": 2},
-                maxResults=50,
+                nodeId=node_id,
+                traversalStrategy={"direction": "BOTH", "maxDepth": 1},
+                maxResults=200,
             )
-            neighbors = []
-            for item in resp.get("items") or []:
-                props = {k: _any_value_to_python(v) for k, v in (item.get("properties") or {}).items() if not k.startswith(("ontologyAliases:", "ontologyDescription:", "ontologyLabel:", "ontologyStampVersion:"))}
-                edges = []
-                for pe in item.get("pathEdges") or []:
-                    edge_props = {k: _any_value_to_python(v) for k, v in (pe.get("properties") or {}).items()}
-                    edge_id = pe.get("edgeId") or {}
-                    edges.append(
-                        {
-                            "from": _redact_node_id(edge_id.get("from")),
-                            "to": _redact_node_id(edge_id.get("to")),
-                            "edge_type": edge_props.get("edgeType"),
-                        }
-                    )
-                neighbors.append(
-                    {
-                        "node_id": _redact_node_id(item.get("nodeId")),
-                        "depth": item.get("depth"),
-                        "node_type": props.get("nodeType"),
-                        "class_label": props.get("classLabel"),
-                        "node_name": redact_aws_text(str(props.get("nodeName") or props.get("name") or ""))[:200],
-                        "table_name": props.get("tableName") or props.get("glueTableName"),
-                        "edges": edges[:4],
-                    }
-                )
-            # Example path: first neighbor linked via MAPPED_TO or matching table tokens.
-            table_like = [n for n in neighbors if any(tok in n["node_id"].lower() for tok in ("financial_facts", "filings_index", "segment_quarterly", "corporate_events", "table:", "glue"))]
+            neighbors = [_summarize_neighbor(it) for it in (resp.get("items") or [])]
+            mapped_to = [
+                n for n in neighbors
+                if any((e.get("edge_type") or "").endswith("MAPPED_TO") for e in (n.get("edges") or []))
+            ]
+            table_like = [
+                n for n in neighbors
+                if n.get("node_type") == "AWS::CONTEXT::TABLE"
+                or any(tok in n["node_id"].lower() for tok in ("s3table:", "dynamodbtable:", "financial_facts", "filings_index", "segment_quarterly", "corporate-events"))
+            ]
             traversals[cls] = {
                 "latency_ms": int((time.time() - started) * 1000),
                 "neighbor_count": len(neighbors),
-                "neighbors": neighbors[:25],
+                "mapped_to_count": len(mapped_to),
+                "mapped_to_neighbors": mapped_to[:10],
                 "table_like_neighbors": table_like[:10],
+                "neighbor_types": sorted({str(n.get("node_type")) for n in neighbors if n.get("node_type")}),
             }
         except Exception as exc:  # noqa: BLE001
             traversals[cls] = {"error": f"{err_code(exc)}: {err_message(exc)}"}
-    return {"searches": searches, "concept_nodes_found": sorted(concept_nodes), "traversals": traversals}
+
+    # Explicit cross-source link check: table node -> MAPPED_TO -> ontology class.
+    table_links: dict[str, Any] = {}
+    for table_name in TABLE_SEARCH_NAMES:
+        try:
+            search_calls += 1
+            resp = client.search_agent_context(
+                agentContextId=agent_context_id, query=table_name, searchType="KEYWORD", maxResults=30
+            )
+            table_item = None
+            for item in resp.get("items") or []:
+                props = _raw_props(item)
+                if props.get("nodeType") == "AWS::CONTEXT::TABLE" and table_name.lower() in str(props.get("name") or "").lower():
+                    table_item = item
+                    break
+            if table_item is None:
+                table_links[table_name] = {"found": False, "mapped_to": []}
+                continue
+            traverse_calls += 1
+            tr = client.traverse_agent_context(
+                agentContextId=agent_context_id,
+                nodeId=table_item["nodeId"],
+                traversalStrategy={"direction": "OUTGOING", "maxDepth": 1, "edgeTypes": ["MAPPED_TO"]},
+                maxResults=20,
+            )
+            mapped = [
+                {
+                    "node_id": _redact_node_id(it.get("nodeId")),
+                    "class_label": _raw_props(it).get("classLabel"),
+                }
+                for it in (tr.get("items") or [])
+            ]
+            table_links[table_name] = {
+                "found": True,
+                "table_node_name": _raw_props(table_item).get("name"),
+                "mapped_to": mapped[:5],
+            }
+        except Exception as exc:  # noqa: BLE001
+            table_links[table_name] = {"error": f"{err_code(exc)}: {err_message(exc)}"}
+
+    return {
+        "searches": searches,
+        "concept_nodes_found": sorted(class_nodes),
+        "traversals": traversals,
+        "table_links": table_links,
+        "call_counts": {"search": search_calls, "traverse": traverse_calls},
+    }
 
 
 def _load_rendered_examples(outputs: dict[str, str], region: str) -> tuple[list[dict[str, str]], dict[str, str]]:
@@ -800,7 +889,19 @@ def _markdown_report(report: dict[str, Any]) -> str:
         if tr.get("error"):
             lines.append(f"- Traverse `{cls}`: ERROR {tr['error']}")
         else:
-            lines.append(f"- Traverse `{cls}`: {tr.get('neighbor_count')} neighbors; table-like neighbors: {len(tr.get('table_like_neighbors') or [])}")
+            mapped = [n.get("node_name") or n.get("node_id") for n in (tr.get("mapped_to_neighbors") or [])]
+            lines.append(
+                f"- Traverse `{cls}`: {tr.get('neighbor_count')} neighbors; MAPPED_TO links: {tr.get('mapped_to_count', 0)}"
+                + (f" ({', '.join(str(m) for m in mapped[:3])})" if mapped else "")
+            )
+    for table, tl in (g.get("table_links") or {}).items():
+        if tl.get("error"):
+            lines.append(f"- Table `{table}` -> class: ERROR {tl['error']}")
+        elif not tl.get("found"):
+            lines.append(f"- Table `{table}` -> class: table node not found")
+        else:
+            mapped = [m.get("class_label") for m in (tl.get("mapped_to") or [])]
+            lines.append(f"- Table `{table}` ({tl.get('table_node_name')}) -> class: {', '.join(str(m) for m in mapped) if mapped else 'no MAPPED_TO link'}")
     lines.append("")
     lines.append("Raw per-question answers, citations, retrieved context excerpts and trace summaries are in untracked `artifacts/phase2/context_smoke.json`.")
     lines.append("")
@@ -877,8 +978,9 @@ def main(argv: list[str] | None = None) -> int:
     if not args.skip_graph:
         print("Running graph checks (SearchAgentContext + TraverseAgentContext)...")
         report["graph"] = run_graph_checks(client, ac_id, args.region, args.profile)
-        search_calls += len(report["graph"].get("searches") or {}) + 4
-        traverse_calls += sum(1 for _ in (report["graph"].get("traversals") or {}))
+        cc = report["graph"].get("call_counts") or {}
+        search_calls += int(cc.get("search", 0))
+        traverse_calls += int(cc.get("traverse", 0))
 
     if not args.skip_sql:
         print("Running ExecuteSql checks...")

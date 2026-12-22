@@ -20,6 +20,7 @@ OWL = Namespace("http://www.w3.org/2002/07/owl#")
 SH = Namespace("http://www.w3.org/ns/shacl#")
 SKOS = Namespace("http://www.w3.org/2004/02/skos/core#")
 DCTERMS = Namespace("http://purl.org/dc/terms/")
+SCHEMA = Namespace("https://schema.org/")
 
 MAX_FILE_BYTES = 400_000
 MAX_CLASSES = 128
@@ -77,7 +78,7 @@ def test_file_exists_and_size_within_limits():
 def test_parses_as_turtle_and_has_ontology_header(graph: Graph):
     ont = URIRef("https://example.org/corp-intel#")
     assert (ont, RDF.type, OWL.Ontology) in graph
-    assert str(graph.value(ont, OWL.versionInfo)) == "1.0.0"
+    assert str(graph.value(ont, OWL.versionInfo)) == "1.0.1"
 
 
 def test_no_owl_imports_anywhere(graph: Graph):
@@ -96,6 +97,7 @@ def test_only_expected_namespaces(graph: Graph):
         str(SH),
         str(SKOS),
         str(DCTERMS),
+        str(SCHEMA),
     }
     text = ONTOLOGY_PATH.read_text(encoding="utf-8")
     prefix_lines = re.findall(r"^@prefix\s+([A-Za-z0-9_-]+):\s+<([^>]+)>\s*\.", text, flags=re.M)
@@ -141,14 +143,18 @@ def test_every_class_has_its_own_identity_and_label_property(graph: Graph):
                 own_ids.append(p)
         if not own_ids:
             problems.append(f"{cls_name}: no own string/integer identity property {expected_id}")
+        # AWS Context expects a free-text property literally named name/label/title
+        # scoped to the class (the shared ci:name property lists every class via
+        # schema:domainIncludes, which Context treats like rdfs:domain).
         label_props = []
-        for p in direct_props:
+        for p in props:
             rng = graph.value(p, RDFS.range)
             name = _local(p)
-            if rng == XSD.string and re.search(r"(Name|Label|Title)$", name):
+            domains = set(graph.objects(p, RDFS.domain)) | set(graph.objects(p, SCHEMA.domainIncludes))
+            if rng == XSD.string and name in ("name", "label", "title") and cls in domains:
                 label_props.append(p)
         if not label_props:
-            problems.append(f"{cls_name}: no free-text label property ending Name/Label/Title")
+            problems.append(f"{cls_name}: no free-text name/label/title property scoped to the class")
     assert problems == []
 
 
@@ -159,30 +165,45 @@ def test_property_hygiene_and_limits(graph: Graph):
     for prop in props:
         assert graph.value(prop, RDFS.label) is not None, prop
         assert graph.value(prop, RDFS.comment) is not None, prop
-        assert graph.value(prop, RDFS.domain) is not None, prop
+        assert graph.value(prop, RDFS.domain) is not None or graph.value(prop, SCHEMA.domainIncludes) is not None, prop
         assert graph.value(prop, RDFS.range) is not None, prop
 
-    # Properties per class including inherited ones (through rdfs:subClassOf).
+    # Properties per class including inherited ones (through rdfs:subClassOf)
+    # and the shared ci:name label property scoped via schema:domainIncludes.
     classes = _classes(graph)
     for cls in classes:
         lineage = {cls} | _superclasses(graph, cls)
         count = 0
         for prop in props:
             domains = set(graph.objects(prop, RDFS.domain))
+            if prop == CI.name:
+                domains |= set(graph.objects(prop, SCHEMA.domainIncludes))
             if domains & lineage:
                 count += 1
         assert count <= MAX_PROPS_PER_CLASS, f"{_local(cls)} has {count} properties"
         assert count < 25, f"{_local(cls)} unexpectedly has {count} properties; review size budget"
 
 
-def test_every_property_has_at_most_one_domain_except_documented_relationships(graph: Graph):
+def test_every_property_has_domain_and_class_docs_stay_under_truncation_limit(graph: Graph):
     props = _properties(graph)
     multi = {p: set(graph.objects(p, RDFS.domain)) for p in props}
     multi = {p: doms for p, doms in multi.items() if len(doms) > 1}
-    # Object relationships are deliberately scoped to one domain so RDFS
-    # inference does not type a node as an unrelated class.
-    for prop, domains in multi.items():
-        pytest.fail(f"{_local(prop)} has multiple domains: {sorted(str(d) for d in domains)}")
+    # All rdfs:domain properties are scoped to one class; the shared free-text
+    # ci:name label property uses schema:domainIncludes so RDFS inference never
+    # types a named node as every class.
+    assert multi == {}, f"unexpected multi-domain properties: {sorted(_local(p) for p in multi)}"
+    name_scopes = set(graph.objects(CI.name, SCHEMA.domainIncludes))
+    assert name_scopes == _classes(graph)
+    assert (CI.name, RDF.type, OWL.DatatypeProperty) in graph
+    assert (CI.name, RDFS.range, XSD.string) in graph
+    # AWS Context truncates class documentation above 1024 characters.
+    for cls in _classes(graph):
+        total = sum(
+            len(str(o))
+            for pred in (RDFS.comment, SKOS.definition, SKOS.altLabel, SKOS.scopeNote)
+            for o in graph.objects(cls, pred)
+        )
+        assert total <= 1024, f"{_local(cls)} documentation is {total} chars (>1024)"
 
 
 def test_required_rules_and_synonyms_present(graph: Graph):
@@ -270,7 +291,7 @@ def _enum_values(graph: Graph, shape_class: URIRef, path: URIRef) -> set[str]:
 
 
 def test_shacl_enumerations_match_rules(graph: Graph):
-    assert _enum_values(graph, CI.ReportableSegment, CI.segmentName) == {"North America", "International", "AWS"}
+    assert _enum_values(graph, CI.ReportableSegment, CI.name) == {"North America", "International", "AWS"}
     assert _enum_values(graph, CI.SegmentQuarterlyMetric, CI.segment) == {"North America", "International", "AWS"}
     assert _enum_values(graph, CI.SegmentQuarterlyMetric, CI.segmentFiscalPeriod) == {"Q1", "Q2", "Q3", "Q4", "FY"}
     assert _enum_values(graph, CI.CorporateEvent, CI.eventStatus) == {
@@ -287,21 +308,21 @@ def _conforming_data() -> Graph:
     d.bind("ci", CI)
     d.add((CI.amazon, RDF.type, CI.Company))
     d.add((CI.amazon, CI.companyId, Literal("AMZN")))
-    d.add((CI.amazon, CI.companyName, Literal("Amazon.com, Inc.")))
+    d.add((CI.amazon, CI.name, Literal("Amazon.com, Inc.")))
     d.add((CI.awsSegment, RDF.type, CI.ReportableSegment))
     d.add((CI.awsSegment, CI.reportableSegmentId, Literal("AWS")))
-    d.add((CI.awsSegment, CI.segmentName, Literal("AWS")))
+    d.add((CI.awsSegment, CI.name, Literal("AWS")))
     d.add((CI.fy2025, RDF.type, CI.FiscalYear))
     d.add((CI.fy2025, CI.fiscalYearId, Literal("FY2025")))
-    d.add((CI.fy2025, CI.fiscalYearName, Literal("FY2025")))
+    d.add((CI.fy2025, CI.name, Literal("FY2025")))
     d.add((CI.fy2025, CI.periodStart, Literal("2025-01-01", datatype=XSD.date)))
     d.add((CI.fy2025, CI.periodEnd, Literal("2025-12-31", datatype=XSD.date)))
     d.add((CI.filing2025, RDF.type, CI.AnnualReport))
     d.add((CI.filing2025, CI.annualReportId, Literal("0001018724-26-000004")))
-    d.add((CI.filing2025, CI.annualReportTitle, Literal("FY2025 Form 10-K")))
+    d.add((CI.filing2025, CI.name, Literal("FY2025 Form 10-K")))
     d.add((CI.fact1, RDF.type, CI.ReportedFinancialFact))
     d.add((CI.fact1, CI.reportedFinancialFactId, Literal("fact-1")))
-    d.add((CI.fact1, CI.reportedFinancialFactName, Literal("FY2025 net sales")))
+    d.add((CI.fact1, CI.name, Literal("FY2025 net sales")))
     d.add((CI.fact1, CI.hasConceptTag, Literal("RevenueFromContractWithCustomerExcludingAssessedTax")))
     d.add((CI.fact1, CI.hasValue, Literal(str(716_924_000_000), datatype=XSD.decimal)))
     d.add((CI.fact1, CI.unit, Literal("USD")))
@@ -309,7 +330,7 @@ def _conforming_data() -> Graph:
     d.add((CI.fact1, CI.reportedIn, CI.filing2025))
     d.add((CI.row1, RDF.type, CI.SegmentQuarterlyMetric))
     d.add((CI.row1, CI.segmentQuarterlyMetricId, Literal("2026-Q3-AWS")))
-    d.add((CI.row1, CI.segmentQuarterlyMetricName, Literal("AWS Q3 2026")))
+    d.add((CI.row1, CI.name, Literal("AWS Q3 2026")))
     d.add((CI.row1, CI.segmentFiscalYear, Literal(2026, datatype=XSD.integer)))
     d.add((CI.row1, CI.segmentFiscalPeriod, Literal("Q3")))
     d.add((CI.row1, CI.segment, Literal("AWS")))
@@ -319,10 +340,10 @@ def _conforming_data() -> Graph:
     d.add((CI.row1, CI.sourceAccession, Literal("0001018724-26-000040")))
     d.add((CI.doc1, RDF.type, CI.PressRelease))
     d.add((CI.doc1, CI.pressReleaseId, Literal("press-1")))
-    d.add((CI.doc1, CI.pressReleaseTitle, Literal("Press release")))
+    d.add((CI.doc1, CI.name, Literal("Press release")))
     d.add((CI.event1, RDF.type, CI.AcquisitionEvent))
     d.add((CI.event1, CI.acquisitionEventId, Literal("EV-2026-001")))
-    d.add((CI.event1, CI.acquisitionEventTitle, Literal("Example acquisition")))
+    d.add((CI.event1, CI.name, Literal("Example acquisition")))
     d.add((CI.event1, CI.eventId, Literal("EV-2026-001")))
     d.add((CI.event1, CI.eventDate, Literal("2026-04-01", datatype=XSD.date)))
     d.add((CI.event1, CI.eventStatus, Literal("ANNOUNCED")))
@@ -342,7 +363,7 @@ def test_shacl_conforming_sample_passes(graph: Graph):
     "mutate",
     [
         lambda d: (d.remove((CI.event1, CI.eventStatus, Literal("ANNOUNCED"))), d.add((CI.event1, CI.eventStatus, Literal("DONE")))),
-        lambda d: d.add((CI.badSegment, RDF.type, CI.ReportableSegment)) or d.add((CI.badSegment, CI.reportableSegmentId, Literal("EU"))) or d.add((CI.badSegment, CI.segmentName, Literal("Europe"))),
+        lambda d: d.add((CI.badSegment, RDF.type, CI.ReportableSegment)) or d.add((CI.badSegment, CI.reportableSegmentId, Literal("EU"))) or d.add((CI.badSegment, CI.name, Literal("Europe"))),
         lambda d: d.remove((CI.fact1, CI.reportedIn, CI.filing2025)),
         lambda d: d.add((CI.fact1, CI.hasValue, Literal("716.9", datatype=XSD.double))) or d.remove((CI.fact1, CI.hasValue, Literal(str(716_924_000_000), datatype=XSD.decimal))),
         lambda d: (d.remove((CI.row1, CI.segmentRevenueUsd, Literal("45984000000", datatype=XSD.decimal))), d.add((CI.row1, CI.segmentRevenueUsd, Literal("-1", datatype=XSD.decimal)))),

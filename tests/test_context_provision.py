@@ -15,10 +15,12 @@ from context_provision import (
     ContextProvisioner,
     analyze_grounding_proposal,
     build_connection_specs,
+    build_s3tables_federated_catalog_input,
     build_s3tables_selectors,
     build_table_arns,
     cleanup_context_resources,
     connection_matches,
+    ensure_s3tables_glue_catalog,
     load_ontology_terms,
     mappings_match,
     normalize_ontology_token,
@@ -53,6 +55,42 @@ OUTPUTS = {
 }
 
 
+class FakeGlueCatalogClient:
+    def __init__(self):
+        self.catalogs: dict[str, dict[str, Any]] = {}
+
+    def get_catalog(self, CatalogId):
+        if CatalogId not in self.catalogs:
+            raise FakeClientError("EntityNotFoundException")
+        return {"Catalog": self.catalogs[CatalogId]}
+
+    def create_catalog(self, Name, CatalogInput):
+        if Name in self.catalogs:
+            raise FakeClientError("AlreadyExistsException")
+        self.catalogs[Name] = {"Name": Name, **CatalogInput}
+        return {}
+
+
+def test_build_s3tables_federated_catalog_input():
+    ci = build_s3tables_federated_catalog_input(ACCOUNT, REGION)
+    assert ci["FederatedCatalog"] == {
+        "Identifier": f"arn:aws:s3tables:{REGION}:{ACCOUNT}:bucket/*",
+        "ConnectionName": "aws:s3tables",
+    }
+    assert ci["CreateDatabaseDefaultPermissions"][0]["Principal"]["DataLakePrincipalIdentifier"] == "IAM_ALLOWED_PRINCIPALS"
+
+
+def test_ensure_s3tables_glue_catalog_create_and_reuse():
+    glue = FakeGlueCatalogClient()
+    dry = ensure_s3tables_glue_catalog(glue, account_id=ACCOUNT, region=REGION, apply=False)
+    assert dry.get("dry_run") is True and glue.catalogs == {}
+    created = ensure_s3tables_glue_catalog(glue, account_id=ACCOUNT, region=REGION, apply=True)
+    assert created["created_by_poc"] is True and created["present_before"] is False
+    assert "s3tablescatalog" in glue.catalogs
+    reused = ensure_s3tables_glue_catalog(glue, account_id=ACCOUNT, region=REGION, apply=True)
+    assert reused["created_by_poc"] is False and reused["present_before"] is True
+
+
 def test_stack_identity_and_table_arns():
     assert parse_s3tables_identity(OUTPUTS) == (ACCOUNT, BUCKET)
     arn = s3tables_table_arn(OUTPUTS, REGION, "financial_facts")
@@ -61,14 +99,14 @@ def test_stack_identity_and_table_arns():
 
 
 def test_build_connection_specs():
-    specs = build_connection_specs(OUTPUTS, REGION, s3tables_scope_mode="arn")
+    specs = build_connection_specs(OUTPUTS, REGION, s3tables_scope_mode="catalog")
     assert set(specs) == {"s3tables", "dynamodb", "kb"}
     s3 = specs["s3tables"]
     assert s3["name"] == "glue-s3tables-financials"
     assert s3["dataSource"] == {"type": "GLUE_DATA_CATALOG", "location": {"arn": OUTPUTS["GlueS3TablesCatalogArn"]}}
     assert s3["scope"]["selectors"][0]["path"] == [
-        {"level": "s3TableBucket", "id": OUTPUTS["TableBucketArn"]},
-        {"level": "s3Namespace", "id": "corp_intel"},
+        {"level": "glueCatalog", "id": OUTPUTS["GlueS3TablesCatalogArn"]},
+        {"level": "glueDatabase", "id": "corp_intel"},
     ]
     ddb = specs["dynamodb"]
     assert ddb["name"] == "glue-dynamodb-events"
@@ -85,8 +123,10 @@ def test_build_connection_specs():
     assert s3["ingestionConfig"]["roleArn"] == OUTPUTS["ContextGlueIngestRoleArn"]
     assert kb["ingestionConfig"]["roleArn"] == OUTPUTS["ContextKbIngestRoleArn"]
 
-    assert build_s3tables_selectors(OUTPUTS["TableBucketArn"], BUCKET, "corp_intel", "name")[0]["path"][0]["id"] == BUCKET
-    assert build_s3tables_selectors(OUTPUTS["TableBucketArn"], BUCKET, "corp_intel", "none") == []
+    assert build_s3tables_selectors(OUTPUTS["GlueS3TablesCatalogArn"], "corp_intel", "database")[0]["path"] == [
+        {"level": "glueDatabase", "id": "corp_intel"}
+    ]
+    assert build_s3tables_selectors(OUTPUTS["GlueS3TablesCatalogArn"], "corp_intel", "none") == []
 
 
 def test_connection_matches_normalizes_optional_fields():
@@ -203,6 +243,35 @@ def test_analyze_grounding_proposal_accepts_and_drops():
     # Only the disallowed column link is scheduled for removal; table link stays.
     assert len(analysis["drops"]) == 1
     assert analysis["drops"][0]["put"]["entity"]["edgeId"]["from"].endswith("notes")
+
+
+def _check(name: str, expected: bool, allowlist: dict[str, Any], classes: set[str], props: set[str]) -> None:
+    table_node = {
+        "segment_quarterly": "s3Table:arn%3Aaws%3As3tables%3Aus-east-1%3A111122223333%3Abucket%2Fbucket:corp_intel:segment_quarterly",
+        "financial_facts": "s3Table:arn%3Aaws%3As3tables%3Aus-east-1%3A111122223333%3Abucket%2Fbucket:corp_intel:financial_facts",
+        "filings_index": "s3Table:arn%3Aaws%3As3tables%3Aus-east-1%3A111122223333%3Abucket%2Fbucket:corp_intel:filings_index",
+        "corporate_events": "dynamoDbTable:arn%3Aaws%3Adynamodb%3Aus-east-1%3A111122223333%3Atable%2Fcorp-intel-poc-corporate-events",
+    }[name]
+    class_node = f"iri:https://example.org/corp-intel%23{allowlist['tables'][name]['allowed_classes'][0]}"
+    ops = [_edge_op(table_node, class_node)]
+    for col, prop in list(allowlist["tables"][name]["columns"].items())[:2]:
+        col_node = f"s3TableColumn:s3Table:arn:aws:s3tables:us-east-1:111122223333:bucket:bucket:corp_intel:{name}:{col}"
+        ops.append(_edge_op(col_node, f"iri:https://example.org/corp-intel%23{prop}"))
+    analysis = analyze_grounding_proposal(ops, allowlist, classes, props)
+    assert analysis["table"] == name, (name, analysis["table"])
+    assert analysis["suggested_class"] == allowlist["tables"][name]["allowed_classes"][0], analysis["suggested_class"]
+    assert analysis["decision"] == "accept", analysis
+    assert expected is True
+
+
+def test_analyze_grounding_proposal_iri_encoded_context_nodes():
+    """Live AWS Context grounding proposals use iri: + URL-encoded node ids."""
+    classes, properties = load_ontology_terms(ONTOLOGY_PATH)
+    import yaml
+
+    allowlist = yaml.safe_load(ALLOWLIST_PATH.read_text(encoding="utf-8"))
+    for name in ("segment_quarterly", "financial_facts", "filings_index", "corporate_events"):
+        _check(name, True, allowlist, classes, properties)
 
 
 def test_analyze_grounding_proposal_rejects_wrong_class_or_table():
@@ -687,6 +756,29 @@ def test_grounding_import_only_then_apply(tmp_path: Path):
     info2 = p.stage_grounding_import()
     assert info2["id"] == info["id"]
     assert client.calls.count("start_task") == 1
+
+
+def test_grounding_import_treats_already_loaded_conflict_as_success(tmp_path: Path):
+    def _raise_ctx_error(code: str, message: str):
+        exc = FakeClientError(code)
+        exc.args = (message,)
+        exc.response["Error"]["Message"] = message
+        raise exc
+
+    class AlreadyLoadedClient(FakeContextClient):
+        def start_task(self, **kw):
+            _raise_ctx_error(
+                "ConflictException",
+                "Ontology arn:aws:context:us-east-1:111122223333:ontology/ont-1 is already loaded through connection conn-kb",
+            )
+
+    client = AlreadyLoadedClient()
+    p = _provisioner(client, tmp_path)
+    p.stage_ontology(); p.stage_connections(); p.stage_agent_context()
+    info = p.stage_grounding_import()
+    assert info["status"] == "ALREADY_LOADED"
+    assert info["statusReasonCode"] == "LOADED_VIA_CONNECTION"
+    assert p.state["tasks"]["ontology_import"]["status"] == "ALREADY_LOADED"
 
 
 def test_cleanup_context_resources_dependency_order(tmp_path: Path):

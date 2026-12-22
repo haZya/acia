@@ -42,11 +42,41 @@ recorded here.
 | `financial_facts` | `fact_key -> factKey`, `taxonomy -> taxonomy`, `concept -> hasConceptTag`, `concept_label -> conceptLabel`, `unit -> unit`, `value -> hasValue`, `duration_days -> durationDays`, `is_instant -> isInstant`, `is_annual_duration -> isAnnualDuration`, `is_latest_for_period -> isLatestForPeriod`, `filed_date -> filedDate`, `form -> factFormType`, `fiscal_period -> factFiscalPeriod` | `cik`, `start_date`, `end_date`, `fiscal_year`, `accession_number`, `frame`, `is_core_concept`: surrogate/provenance/period columns whose semantics come from the table-level class and its `forPeriod` / `reportedIn` links; `accession_number` belongs to `FinancialFiling`, not to the fact class. |
 | `filings_index` | `accession_number -> accessionNumber`, `form -> formType`, `filing_date -> filedOn`, `primary_doc_url -> primaryDocUrl`, `items -> items`, `snapshot_id -> snapshotId` | `report_date`, `primary_document`, `is_xbrl`, `is_inline_xbrl`: cover-specific or technical XBRL flags without a dedicated domain/range property. |
 | `segment_quarterly` | `fiscal_year -> segmentFiscalYear`, `fiscal_period -> segmentFiscalPeriod`, `segment -> segment`, `period_end_date -> periodEndDate`, `revenue_usd -> segmentRevenueUsd`, `operating_income_usd -> segmentOperatingIncomeUsd`, `operating_margin_pct -> operatingMarginPct`, `source_accession -> sourceAccession`, `source_url -> metricSourceUrl`, `source_kind -> sourceKind`, `verified_by -> verifiedBy`, `notes -> metricNotes` | None expected; any other column is dropped. |
-| `corporate_events` | `event_id -> eventId`, `event_category -> eventCategory`, `title -> corporateEventTitle`, `event_date -> eventDate`, `status -> eventStatus`, `status_as_of -> statusAsOf`, `counterparty -> counterparty`, `amount_usd -> amountUsd`, `amount_as_stated -> amountAsStated`, `business_segment -> businessSegment`, `summary -> eventSummary`, `source_type -> eventSourceType`, `source_url -> eventSourceUrl`, `source_doc_id -> eventSourceDocId`, `confidence -> eventConfidence`, `notes -> eventNotes` | `event_sk` (composite DynamoDB sort key), `related_categories` (list metadata), `snapshot_id` (provenance) unless matched to an inherited `SourceDocument` property and individually allowlisted. |
+| `corporate_events` | `event_id -> eventId`, `event_category -> eventCategory`, `title -> name`, `event_date -> eventDate`, `status -> eventStatus`, `status_as_of -> statusAsOf`, `counterparty -> counterparty`, `amount_usd -> amountUsd`, `amount_as_stated -> amountAsStated`, `business_segment -> businessSegment`, `summary -> eventSummary`, `source_type -> eventSourceType`, `source_url -> eventSourceUrl`, `source_doc_id -> eventSourceDocId`, `confidence -> eventConfidence`, `notes -> eventNotes` | `event_sk` (composite DynamoDB sort key), `related_categories` (list metadata), `snapshot_id` (provenance) unless matched to an inherited `SourceDocument` property and individually allowlisted. |
 
 ## Decision log
 
-Live proposal review results are appended here after the approved AWS Context run.
-Each entry records the table, suggested class, kept/dropped column links, decision,
-and reason. Raw evidence (proposal and change-set IDs, exact operations) stays in
-untracked `artifacts/phase2/grounding_decisions.json`.
+### Run 1 (2026-12-22, snapshot 2026-12-19)
+
+Grounding proposals were requested after the three S3 Tables tables and the DynamoDB
+table were ingested and the custom ontology was loaded (v1.0.1 content-addressed
+reload; the initial v1.0.0 import happened in the same mapping before structured
+ingestion finished). AWS Context produced three `ONTOLOGY_GROUNDING` proposals:
+
+| Table | Suggested class | Decision | Kept column links | Dropped column links | Notes |
+|---|---|---|---|---|---|
+| `segment_quarterly` | `SegmentQuarterlyMetric` | Accepted | 12 (`fiscal_year`, `fiscal_period`, `segment`, `period_end_date`, `revenue_usd`, `operating_income_usd`, `operating_margin_pct`, `source_accession`, `source_url`, `source_kind`, `verified_by`, `notes`) | 0 | Every suggested column matched the allowlist. Table node is linked by `MAPPED_TO` to the class. |
+| `financial_facts` | `ReportedFinancialFact` | Accepted | 13 (`fact_key`, `taxonomy`, `concept`, `concept_label`, `unit`, `value`, `duration_days`, `is_instant`, `is_annual_duration`, `is_latest_for_period`, `filed_date`, `form`, `fiscal_period`) | 0 | Every suggested column matched the allowlist. Surrogate/provenance columns (`cik`, `start_date`, `end_date`, `fiscal_year`, `accession_number`, `frame`, `is_core_concept`) were not proposed. |
+| `filings_index` | `FinancialFiling` | Accepted | 6 (`accession_number`, `form`, `filing_date`, `primary_doc_url`, `items`, `snapshot_id`) | 0 | Every suggested column matched the allowlist. |
+
+No proposal was rejected and no `UpdateChangeSet` drops were needed on this run.
+
+**DynamoDB `corporate_events` limitation (documented equivalent):** AWS Context did
+not generate an `ONTOLOGY_GROUNDING` proposal for the federated DynamoDB table
+(`corp-intel-poc-corporate-events`, connection `glue-dynamodb-events`) even after
+the table metadata was ingested and grounding was re-polled. Grounding covers tables
+in AWS Glue Data Catalog databases; the DynamoDB table is ingested as a
+`dynamoDbTable` node from the unified Glue connection and remained without a
+`MAPPED_TO` link. Per the Phase 2 fallback for partial grounding, this is accepted
+as a documented equivalent: the custom ontology's `CorporateEvent` (and typed
+subclasses) definition explicitly names the `corp_intel.corporate_events` index,
+`context/data_dictionary.md` documents the DynamoDB partition-key access pattern,
+and the direct smoke check verifies that `corporate_events` questions are answered
+from DynamoDB through agentic retrieval. The table node is discoverable by search
+and is linked to no custom class; revisit if AWS Context adds grounding coverage for
+federated DynamoDB tables.
+
+Raw proposal operations, allowlist previews and per-proposal decisions (including
+opaque proposal/change-set IDs) are stored in untracked
+`artifacts/phase2/grounding_proposals.json` and
+`artifacts/phase2/grounding_decisions.json`.

@@ -37,7 +37,19 @@ make hygiene
   (`OPTED_OUT`) afterward. Record the read-only pre-state with
   `aws glue get-catalog-discovery --region us-east-1`; do not change it without
   approval.
+- Amazon S3 Tables must be mounted in the Glue Data Catalog through the
+  `s3tablescatalog` federated catalog (the `s3TableBucket`/`s3Namespace` scope
+  levels are not accepted by `CreateConnection`; the connection uses
+  `glueCatalog` = the S3 Tables catalog ARN + `glueDatabase` = `corp_intel`).
+  `scripts/context_provision.py --stage connections` checks and, with approval,
+  creates the federated `s3tablescatalog` catalog if absent; record/restore the
+  pre-state. See the AWS Glue S3 Tables integration documentation.
 - Verify stack outputs exist in untracked `artifacts/stack-outputs.json`.
+- Agent Context build order matters for grounding: structured tables must be
+  ingested before the custom ontology is loaded, otherwise grounding's initial run
+  sees no tables. When re-loading an ontology after ingestion, upload a new
+  content-addressed ontology version and update the KB mapping (this triggers
+  grounding); see `context/grounding_decisions.md` for the Phase 2 run.
 
 ## 3. AWS Context stages (approval required)
 

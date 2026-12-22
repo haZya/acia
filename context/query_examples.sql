@@ -85,12 +85,12 @@ WITH "latest_quarters" AS (
   ORDER BY "period_end_date" DESC
   LIMIT 4
 )
-SELECT s."fiscal_year", s."fiscal_period", s."period_end_date", s."segment",
-       s."revenue_usd", s."operating_income_usd", s."operating_margin_pct", s."source_accession"
+SELECT "s"."fiscal_year", "s"."fiscal_period", "s"."period_end_date", "s"."segment",
+       "s"."revenue_usd", "s"."operating_income_usd", "s"."operating_margin_pct", "s"."source_accession"
 FROM "{{TABLE_ARN_SEGMENT_QUARTERLY}}" AS "s"
 JOIN "latest_quarters" AS "q"
   ON "q"."fiscal_year" = "s"."fiscal_year" AND "q"."fiscal_period" = "s"."fiscal_period"
-ORDER BY s."period_end_date", s."segment";
+ORDER BY "s"."period_end_date", "s"."segment";
 
 -- === example: q06_aws_share_of_net_sales
 -- Question: In the latest fiscal year (FY2025) and the prior fiscal year (FY2024), what share of consolidated net sales came from the AWS segment?

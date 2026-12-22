@@ -69,7 +69,7 @@ tables:
     columns:
       event_id: eventId
       event_category: eventCategory
-      title: corporateEventTitle
+      title: name
       event_date: eventDate
       status: eventStatus
       status_as_of: statusAsOf
