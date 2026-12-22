@@ -35,8 +35,6 @@ from common import (
     load_config,
     make_boto3_session,
     redact_aws_text,
-    resolve_aws_profile,
-    sha256_bytes,
     sha256_file,
     utc_now,
     write_json,
@@ -333,7 +331,7 @@ def invoke_once(
                 }
             )
             return parsed
-        except BaseException as exc:  # noqa: BLE001 - record every attempt explicitly
+        except Exception as exc:  # noqa: BLE001 - record every attempt explicitly
             last_error = exc
             latency_ms = int((time.time() - t0) * 1000)
             err = _error_record(exc)
