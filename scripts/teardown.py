@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
-"""Tear down the Phase 1 data stack cleanly (export-safe teardown + tracing post-state).
+"""Tear down the ACIA PoC stack cleanly (export-safe teardown + tracing post-state).
 
 Default mode is a DRY RUN. Pass --apply only after explicit approval.
 Order:
-  1. Empty versioned raw + KB S3 buckets (all object versions/delete markers).
-  2. Delete Iceberg tables in the S3 Tables namespace (created by PyIceberg, not CFN).
-  3. cdk destroy PocDataStack and wait for DELETE_COMPLETE.
-  4. Verify no corp-intel-poc-* S3/S3 Tables/DynamoDB/Glue/KB/IAM resources remain.
-  5. Apply tracing post-state rule via toggle_tracing.py off --apply (no-op if pre-state XRay and already off).
-Local snapshot/curated/KB/artifacts are kept so `make up` can rebuild.
+  1. Delete ACIA-owned AWS Context resources (Agent Context -> curation
+     policies -> connections -> custom ontologies; async waits).
+  2. Empty versioned raw + KB S3 buckets (all object versions/delete markers).
+  3. Delete Iceberg tables in the S3 Tables namespace (created by PyIceberg, not CFN).
+  4. cdk destroy PocDataStack and wait for DELETE_COMPLETE.
+  5. Verify no corp-intel-poc-* S3/S3 Tables/DynamoDB/Glue/KB/IAM or ACIA-owned
+     Context resources remain.
+  6. Apply tracing post-state rule via toggle_tracing.py off --apply (no-op if pre-state XRay and already off).
+Local snapshot/curated/KB/artifacts/context-state remain so `make up` can rebuild.
 """
 from __future__ import annotations
 
@@ -24,6 +27,13 @@ from typing import Any
 
 from aws_state import STACK_NAME, fetch_and_save_stack_outputs
 from common import PROJECT_ROOT, make_boto3_session, redact_aws_text, resolve_aws_profile, utc_now, write_json
+from context_provision import (
+    S3TABLES_GLUE_CATALOG_NAME,
+    STATE_PATH as CONTEXT_STATE_PATH,
+    cleanup_context_resources,
+    load_state as load_context_state,
+    verify_context_clean,
+)
 
 PHASE1_ARTIFACTS = PROJECT_ROOT / "artifacts" / "phase1"
 INFRA_DIR = PROJECT_ROOT / "infra"
@@ -37,7 +47,7 @@ def _cdk_env(region: str, profile: str | None) -> dict[str, str]:
     env["AWS_REGION"] = region
     env["AWS_DEFAULT_REGION"] = region
     env["CDK_DEFAULT_REGION"] = region
-    env["ACIA_PHASE"] = "1"
+    env["ACIA_PHASE"] = os.environ.get("ACIA_PHASE", "2")
     env.pop("CDK_DEFAULT_ACCOUNT", None)
     env.pop("ACIA_SKIP_KB_DATA_SOURCES", None)
     return env
@@ -187,6 +197,12 @@ def verify_clean(session, region: str) -> dict[str, Any]:
         return out
 
     kbs = safe("bedrock-agent", _kbs, [])
+    from botocore.config import Config
+
+    ctx_client = session.client("context", config=Config(read_timeout=120, connect_timeout=10, retries={"max_attempts": 2}))
+    context_info = verify_context_clean(ctx_client)
+    for k, v in (context_info.get("context_verification_errors") or {}).items():
+        errors[k] = v
     return {
         "s3_buckets": buckets,
         "s3tables_buckets": table_buckets,
@@ -195,9 +211,63 @@ def verify_clean(session, region: str) -> dict[str, Any]:
         "glue_databases": glue_databases,
         "iam_roles": roles,
         "knowledge_bases": [k.get("name") for k in kbs],
+        "context_agent_contexts": context_info.get("context_agent_contexts", []),
+        "context_connections": context_info.get("context_connections", []),
+        "context_ontologies": context_info.get("context_ontologies", []),
+        "context_curation_policies": context_info.get("context_curation_policies", []),
         "verification_errors": errors,
-        "clean": not any([buckets, table_buckets, tables, connections, glue_databases, roles, kbs]),
+        "clean": not any([buckets, table_buckets, tables, connections, glue_databases, roles, kbs])
+        and bool(context_info.get("context_clean")),
     }
+
+
+def cleanup_s3tables_glue_catalog(session, state_path: Path = CONTEXT_STATE_PATH) -> dict[str, Any]:
+    """Delete the s3tablescatalog federated catalog only if this PoC created it."""
+    state = load_context_state(state_path)
+    info = state.get("s3tables_glue_integration") or {}
+    if not info.get("created_by_poc"):
+        return {"action": "not-created-by-poc", "ok": True}
+    glue = session.client("glue")
+    try:
+        glue.delete_catalog(CatalogId=S3TABLES_GLUE_CATALOG_NAME)
+    except Exception as exc:  # noqa: BLE001
+        code = getattr(exc, "response", {}).get("Error", {}).get("Code", type(exc).__name__)
+        if code in ("EntityNotFoundException", "ResourceNotFoundException"):
+            return {"action": "already-absent", "ok": True}
+        return {"action": "delete-failed", "code": code, "ok": False}
+    deadline = time.monotonic() + 120
+    while True:
+        try:
+            glue.get_catalog(CatalogId=S3TABLES_GLUE_CATALOG_NAME)
+        except Exception as exc:  # noqa: BLE001
+            code = getattr(exc, "response", {}).get("Error", {}).get("Code", type(exc).__name__)
+            if code in ("EntityNotFoundException", "ResourceNotFoundException"):
+                return {"action": "deleted", "ok": True}
+        if time.monotonic() >= deadline:
+            return {"action": "delete-requested-not-verified", "ok": False}
+        time.sleep(5)
+
+
+def apply_glue_discovery_post_state(glue_client, pre_state_path: Path) -> dict[str, Any]:
+    """Restore Glue Data Catalog auto-discovery to the recorded pre-state."""
+    if not pre_state_path.exists():
+        return {"action": "no-pre-state", "ok": True}
+    pre = json.loads(pre_state_path.read_text(encoding="utf-8"))
+    want = pre.get("mode")
+    if want not in ("OPTED_IN", "OPTED_OUT"):
+        return {"action": "invalid-pre-state", "ok": False}
+    current = glue_client.get_catalog_discovery().get("Mode")
+    if current == want:
+        return {"action": "noop-already-at-pre-state", "mode": current, "ok": True}
+    glue_client.put_catalog_discovery(Mode=want)
+    deadline = time.monotonic() + 60
+    while True:
+        now_mode = glue_client.get_catalog_discovery().get("Mode")
+        if now_mode == want:
+            return {"action": "restored", "from": current, "to": now_mode, "ok": True}
+        if time.monotonic() >= deadline:
+            return {"action": "restore-not-verified", "from": current, "to": now_mode, "want": want, "ok": False}
+        time.sleep(3)
 
 
 def apply_tracing_post_state(region: str, profile: str | None) -> dict[str, Any]:
@@ -211,25 +281,35 @@ def apply_tracing_post_state(region: str, profile: str | None) -> dict[str, Any]
         [sys.executable, str(script), "off", "--apply", "--region", region],
         cwd=str(PROJECT_ROOT), env=env, capture_output=True, text=True, encoding="utf-8", errors="replace",
     )
-    return {"exit_code": proc.returncode, "output": ((proc.stdout or "") + (proc.stderr or "")).strip()[-800:]}
+    output = ((proc.stdout or "") + (proc.stderr or "")).strip()[-800:]
+    return {"exit_code": proc.returncode, "output": output}
 
 
 def main(argv: list[str] | None = None) -> int:
+    try:
+        sys.stdout.reconfigure(errors="replace")
+        sys.stderr.reconfigure(errors="replace")
+    except Exception:  # noqa: BLE001 - non-reconfigurable stream in tests/pipes
+        pass
     parser = argparse.ArgumentParser(description="Tear down the Phase 1 data stack")
     parser.add_argument("--apply", action="store_true", help="actually delete/empty AWS resources (default: dry run)")
     parser.add_argument("--region", default="us-east-1")
     parser.add_argument("--profile", default=None)
     parser.add_argument("--skip-verify", action="store_true")
+    parser.add_argument("--skip-context", action="store_true", help="skip AWS Context resource cleanup (not recommended)")
+    parser.add_argument("--context-timeout", type=float, default=420.0, help="seconds to wait for Context deletes (ontology cooldown)")
     args = parser.parse_args(argv)
 
     if not args.apply:
-        print("DRY RUN: Phase 1 teardown sequence (no AWS calls):")
-        print("  1. empty versioned raw and KB S3 buckets (all versions/delete markers)")
-        print("  2. delete Iceberg tables in S3 Tables namespace corp_intel")
-        print("  3. cdk destroy corp-intel-poc-data and wait for DELETE_COMPLETE")
-        print("  4. verify no corp-intel-poc-* resources remain (S3, S3 Tables, DynamoDB, Glue, IAM, KB)")
-        print("  5. apply Transaction Search post-state rule (toggle_tracing.py off --apply)")
-        print("Re-run with --apply after explicit approval. Local snapshot/curated/KB/artifacts are kept.")
+        print("DRY RUN: ACIA teardown sequence (no AWS calls):")
+        print("  1. delete ACIA-owned Context resources (Agent Context, curation policy, connections, custom ontologies) and wait")
+        print("  2. empty versioned raw and KB S3 buckets (all versions/delete markers)")
+        print("  3. delete Iceberg tables in S3 Tables namespace corp_intel")
+        print("  4. cdk destroy corp-intel-poc-data and wait for DELETE_COMPLETE")
+        print("  5. delete PoC-created Glue s3tablescatalog federated catalog (if recorded)")
+        print("  6. verify no corp-intel-poc-* resources remain (S3, S3 Tables, DynamoDB, Glue, IAM, KB, Context)")
+        print("  7. apply Transaction Search and Glue catalog discovery post-state rules")
+        print("Re-run with --apply after explicit approval. Local snapshot/curated/KB/artifacts/context-state are kept.")
         return 0
 
     started = time.time()
@@ -241,6 +321,24 @@ def main(argv: list[str] | None = None) -> int:
     session = make_boto3_session(args.region, args.profile)
     cfn = session.client("cloudformation")
     report: dict[str, Any] = {"started_at": utc_now(), "region": args.region, "steps": {}}
+
+    # 1. Context resources first: connections/ontology cannot be deleted while
+    # the Agent Context still maps them.
+    if not args.skip_context:
+        from botocore.config import Config
+
+        ctx_client = session.client(
+            "context", config=Config(read_timeout=220, connect_timeout=10, retries={"max_attempts": 2})
+        )
+        print("Deleting ACIA-owned AWS Context resources (Agent Context, curation policy, connections, ontologies)...")
+        context_cleanup = cleanup_context_resources(
+            ctx_client,
+            state_path=CONTEXT_STATE_PATH,
+            timeout=args.context_timeout,
+            log=lambda msg: print("  " + msg),
+        )
+        report["steps"]["context_cleanup"] = context_cleanup
+        print(f"Context cleanup clean={context_cleanup.get('clean')} steps={len(context_cleanup.get('steps', {}))} errors={context_cleanup.get('errors')}")
 
     outputs: dict[str, str] = {}
     stack_exists = True
@@ -298,6 +396,11 @@ def main(argv: list[str] | None = None) -> int:
         report["steps"]["cdk_destroy"] = "stack-not-found"
         print("Stack not found; nothing to destroy.")
 
+    # Delete the PoC-created Glue S3 Tables federated catalog after the stack is gone.
+    s3tables_catalog_cleanup = cleanup_s3tables_glue_catalog(session, CONTEXT_STATE_PATH)
+    report["steps"]["s3tables_glue_catalog_cleanup"] = s3tables_catalog_cleanup
+    print(f"S3 Tables Glue catalog cleanup: {s3tables_catalog_cleanup}")
+
     # Wait briefly for asynchronous KB deletion to settle before verification.
     deadline = time.monotonic() + 300
     clean_info: dict[str, Any] = {}
@@ -313,14 +416,31 @@ def main(argv: list[str] | None = None) -> int:
 
     tracing = apply_tracing_post_state(args.region, resolved_profile)
     report["steps"]["tracing_post_state"] = tracing
-    print(f"Tracing post-state: {tracing['output'].splitlines()[-1] if tracing['output'] else tracing['exit_code']}")
+    tracing_tail = tracing["output"].splitlines()[-1] if tracing["output"] else str(tracing["exit_code"])
+    print(f"Tracing post-state: {redact_aws_text(tracing_tail)}")
+
+    glue_post = apply_glue_discovery_post_state(
+        session.client("glue"),
+        PROJECT_ROOT / "artifacts" / "phase2" / "glue-discovery-pre-state.json",
+    )
+    report["steps"]["glue_discovery_post_state"] = glue_post
+    print(f"Glue catalog discovery post-state: {glue_post}")
 
     report["completed_at"] = utc_now()
     report["elapsed_seconds"] = round(time.time() - started, 1)
-    report["ok"] = bool(clean_info.get("clean", True) and tracing["exit_code"] == 0)
+    report["ok"] = bool(
+        clean_info.get("clean", True)
+        and tracing["exit_code"] == 0
+        and s3tables_catalog_cleanup.get("ok", True)
+        and glue_post.get("ok", True)
+    )
     PHASE1_ARTIFACTS.mkdir(parents=True, exist_ok=True)
     write_json(PHASE1_ARTIFACTS / "teardown_report.json", report)
-    print(f"Teardown report: artifacts/phase1/teardown_report.json (ok={report['ok']})")
+    from context_provision import PHASE2_ARTIFACTS
+
+    PHASE2_ARTIFACTS.mkdir(parents=True, exist_ok=True)
+    write_json(PHASE2_ARTIFACTS / "teardown_report.json", report)
+    print(f"Teardown report: artifacts/phase1/teardown_report.json and artifacts/phase2/teardown_report.json (ok={report['ok']})")
     return 0 if report["ok"] else 1
 
 

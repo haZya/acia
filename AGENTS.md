@@ -43,9 +43,13 @@
 - **AWS skills:** Agent Toolkit skills are available on demand through the AWS MCP
   Server (`aws___search_documentation` with topic `agent_skills`, then
   `aws___retrieve_skill`); no local skill tree is vendored into this repository.
-  AWS guidance below is adapted from
-  `aws/agent-toolkit-for-aws` `rules/aws-agent-rules.md` (Apache-2.0).
+  The AWS guidance below is copied from
+  [`aws/agent-toolkit-for-aws` `rules/aws-agent-rules.md`](https://github.com/aws/agent-toolkit-for-aws/blob/main/rules/aws-agent-rules.md)
+  (Apache-2.0), as AWS recommends for project rules files; refresh it when updating
+  the toolkit. See the [Rules files](https://docs.aws.amazon.com/agent-toolkit/latest/userguide/rules-files.html)
+  documentation.
 
+<!-- BEGIN AWS Agent Toolkit rules -->
 # AWS Guidance
 
 - Where these AWS rules conflict with the project's own instructions, the
@@ -117,3 +121,4 @@
   NOT hit the Secrets Manager Agent daemon directly. MUST use
   `{{resolve:secretsmanager:secret-id:SecretString:json-key}}` with
   `asm-exec` so the secret resolves at runtime without entering context.
+<!-- END AWS Agent Toolkit rules -->

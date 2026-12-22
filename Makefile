@@ -11,7 +11,8 @@ PY := $(UV) run python
 PYTEST := $(UV) run pytest
 REGION ?= us-east-1
 PROFILE ?=
-ACIA_PHASE ?= 1
+ACIA_PHASE ?= 2
+STAGE ?= all
 export ACIA_PHASE
 
 # Optional flags (all OFF by default per plan)
@@ -20,7 +21,7 @@ ENABLE_HOSTED_UI ?= false
 export ENABLE_AURORA ENABLE_HOSTED_UI
 
 .PHONY: help test hygiene synth phase0-checks up down snapshot snapshot-plan snapshot-fetch \
-        snapshot-build publish sync-kb context eval report tracing-on tracing-off tracing-status \
+        snapshot-build publish sync-kb context context-import context-inspect context-smoke context-status eval report tracing-on tracing-off tracing-status \
         demo web-deploy clean
 
 help:
@@ -35,9 +36,13 @@ help:
 	@echo "  make snapshot-build  Build structured data/KB docs, validate, build draft golden set (local)"
 	@echo "  make publish         Publish snapshot to S3/S3 Tables/DynamoDB/KB bucket (requires approval)"
 	@echo "  make sync-kb         Trigger KB ingestion + smoke retrieval (requires approval)"
-	@echo "  make up              Deploy stack + publish + sync KB (requires approval)"
-	@echo "  make down            Export-safe teardown + tracing post-state (requires approval)"
-	@echo "  make context         Provision/update AWS Context from artifacts/context-state.json"
+	@echo "  make up              Deploy stack + publish + sync KB + provision Context (requires approval)"
+	@echo "  make down            Export-safe teardown incl. Context resources + tracing post-state (requires approval)"
+	@echo "  make context         Provision/update AWS Context stages (STAGE=all|ontology|connections|agent-context|grounding|customization|instructions; approval)"
+	@echo "  make context-import  StartTask importOntology only (triggers grounding; approval)"
+	@echo "  make context-inspect List pending grounding proposals and write artifacts/phase2/grounding_proposals.json (read-only; approval)"
+	@echo "  make context-smoke   Run direct Context smoke on the 12 core CQs (paid retrieval; approval)"
+	@echo "  make context-status  Show local context-state.json summary (no AWS calls)"
 	@echo "  make eval            Run the harness evaluation (requires approval; pilot first)"
 	@echo "  make report          Generate sanitized evaluation report"
 	@echo "  make tracing-on      Enable CloudWatch Transaction Search if pre-state was off (approval)"
@@ -97,7 +102,19 @@ down:
 
 # --- Context & Evaluation (later phases) ------------------------------------
 context:
-	$(PY) scripts/context_provision.py --region $(REGION) $(if $(PROFILE),--profile $(PROFILE),)
+	$(PY) scripts/context_provision.py --apply --stage $(STAGE) --region $(REGION) $(if $(PROFILE),--profile $(PROFILE),)
+
+context-import:
+	$(PY) scripts/context_provision.py --apply --stage grounding --import-only --region $(REGION) $(if $(PROFILE),--profile $(PROFILE),)
+
+context-inspect:
+	$(PY) scripts/context_provision.py --apply --stage grounding --inspect-only --grounding-timeout 240 --region $(REGION) $(if $(PROFILE),--profile $(PROFILE),)
+
+context-smoke:
+	$(PY) scripts/context_smoke.py --apply --region $(REGION) $(if $(PROFILE),--profile $(PROFILE),)
+
+context-status:
+	$(PY) scripts/context_provision.py --stage status
 
 eval:
 	$(PY) scripts/run_eval.py --region $(REGION) $(if $(PROFILE),--profile $(PROFILE),)

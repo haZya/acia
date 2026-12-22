@@ -37,42 +37,12 @@ and filings, Amazon press and news items, curated segment metrics and corporate 
 | `config/` | Committed defaults (`sources.yaml`, `concepts.yaml`, `models.yaml`, `pricing.yaml`, `arms.yaml`); real overrides live in gitignored `config/local/` |
 | `data/` | Synthetic seed docs and reviewed manifests; raw, curated and generated KB outputs are gitignored |
 | `ontology/` | Custom `corporate-intelligence.ttl` and local validation tests |
-| `context/` | Data dictionary, verified SQL examples, retrieval instructions, grounding decisions |
+| `context/` | Runtime Context inputs: data dictionary, verified SQL examples, retrieval instructions, grounding allowlist |
 | `evals/` | Golden set (logical ACL roles only), ground-truth queries, sanitized report summaries |
 | `apps/cli/`, `apps/web/` | `corp-intel` CLI and minimal React UI with a small local FastAPI backend |
 | `tests/` | Unit tests for transforms, validators, scoring, the web backend and hygiene (no live AWS calls by default) |
 | `artifacts/` | Gitignored generated IDs, raw eval outputs and local evidence |
 | `docs/` | Operator runbooks and conventions |
-
-Workspace-level `plan/`, `ontology/` (reference images) and `architecture.png` are planning
-inputs and are not modified by this project.
-
-## Phase 1 data foundation
-
-The frozen snapshot (`2026-12-19`) is built locally from public sources and loaded into AWS:
-
-- **Snapshot pipeline (local + public network, no AWS writes):** `make snapshot` runs SEC
-  metadata/plan/fetch, Press Center + About Amazon News fetch (Playwright, polite delays),
-  structured transforms, KB doc/sidecar/ACL generation, validation and the draft golden set.
-  Review `data/plan/snapshot_plan.json` after `make snapshot-plan` before fetching.
-- **Corpus:** 109 KB documents (25 SEC documents, 61 Press Center items, 20 About Amazon News
-  posts, 3 clearly labelled synthetic restricted notes); 8,005 XBRL facts across 38 concepts;
-  61 filings-index rows; 33 curated segment-quarterly rows; 59 curated corporate events.
-- **AWS load:** `make up` deploys `PocDataStack` (raw + KB S3 buckets, S3 Tables bucket +
-  `corp_intel` namespace, DynamoDB `corporate_events`, Glue DB + unified DYNAMODB connection,
-  Managed KB + `public-docs`/`restricted-demo` data sources, KB/Context IAM roles), publishes
-  raw/curated/KB data, creates/loads Iceberg tables and loads DynamoDB, then triggers KB
-  ingestion and smoke retrieval. `make down` empties buckets, drops Iceberg tables, destroys
-  the stack, verifies no `corp-intel-poc-*` resources remain and applies the tracing post-state.
-- **Evidence (untracked):** `artifacts/phase1/data_quality_report.md`, `publish_report.json`,
-  `kb_sync.json`, `up_report.json`, `teardown_report.json`; `artifacts/stack-outputs.json`
-  holds deployed IDs/ARNs. Committed sanitized manifest: `data/manifests/snapshot_2026-12-19.json`.
-- **Draft evaluation set:** `evals/golden_set.yaml` (38 CQs, 12 core) with computed numeric
-  ground truth and cited narrative assertions; SQL in `evals/gt/` is verified with DuckDB.
-
-See `docs/runbooks/phase1-data-foundation.md` for commands, expected counts and data notes.
-`publish_snapshot.py`, `sync_kb.py`, `up.py` and `teardown.py` default to dry runs and require
-`--apply` (the Makefile's `publish`, `sync-kb`, `up`, `down` targets) after explicit approval.
 
 ## Quickstart
 
@@ -88,10 +58,20 @@ make synth                      # synthesize the CDK app; no AWS calls
 make snapshot                   # local snapshot pipeline (public network; no AWS writes)
 ```
 
-`make up`, `make down`, snapshot publish steps, `make context`, `make eval` and
-`make tracing-on/off` touch AWS and require explicit approval for that action. See
-`AGENTS.md` for the permission gate, budget, hygiene rules and MCP setup, and
-`docs/runbooks/README.md` for operator conventions.
+Deploy and operate with the runbooks:
+
+- [`docs/runbooks/phase1-data-foundation.md`](docs/runbooks/phase1-data-foundation.md) -
+  publish the frozen snapshot, deploy `PocDataStack` and sync the Managed KB (`make up`),
+  re-publish/re-sync individual steps, and tear down (`make down`).
+- [`docs/runbooks/phase2-context-semantic-layer.md`](docs/runbooks/phase2-context-semantic-layer.md) -
+  provision the AWS Context ontology, connections, Agent Context, grounding, customization and
+  run the direct retrieval smoke.
+- [`docs/runbooks/README.md`](docs/runbooks/README.md) - operator conventions; `AGENTS.md` -
+  permission gate, budget, hygiene rules and MCP setup.
+
+`make publish`, `make sync-kb`, `make up`, `make down`, `make context`, `make context-smoke`,
+`make eval` and `make tracing-on/off` mutate or spend on AWS and require explicit approval for
+that action. Scripts that mutate AWS default to a dry run and require `--apply`.
 
 ## Configuration
 
@@ -101,8 +81,6 @@ make snapshot                   # local snapshot pipeline (public network; no AW
   curated source allowlists live in `config/sources.yaml`; XBRL concept roles in
   `config/concepts.yaml`. Real SEC contact email, AWS profile and ACL role-to-email mapping live
   only in gitignored `config/local/` (see `config/acl-users.example.yaml`).
-- Harness limits for all arms: `maxIterations: 12`, `timeoutSeconds: 300`, `maxTokens: 4096`,
-  idle session timeout 300 s, max lifetime 3,600 s; Memory disabled for scored runs.
 - Optional features are off by default: Aurora (`ENABLE_AURORA=false`), hosted UI
   (`ENABLE_HOSTED_UI=false`), harness Memory, Context trace analysis, custom KMS keys,
   VPC-mode harness, COA, AWS Greenlight, GitHub Actions and identity-provider changes.
