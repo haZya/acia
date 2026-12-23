@@ -453,6 +453,7 @@ def main(argv: list[str] | None = None) -> int:
         print("  0. delete Phase 4 Gateway policy policies, then delete AgentCore CDK stack (gateways/harnesses/policy engine) and PoC-owned harness runtime + evaluation log groups")
         print("  1. delete ACIA-owned Context resources (Agent Context, curation policy, connections, custom ontologies) and wait")
         print("  2. empty versioned raw and KB S3 buckets (all versions/delete markers)")
+        print("  2b. Lake Formation cleanup (if configured): revoke demo grants, restore IAM catalog defaults, deregister S3 Tables location")
         print("  3. delete Iceberg tables in S3 Tables namespace corp_intel")
         print("  4. cdk destroy corp-intel-poc-data and wait for DELETE_COMPLETE")
         print("  5. delete PoC-created Glue s3tablescatalog federated catalog (if recorded)")
@@ -529,6 +530,16 @@ def main(argv: list[str] | None = None) -> int:
             raise
 
     s3 = session.client("s3")
+    # Clean up the optional Phase 4 Lake Formation spike while the table bucket and
+    # catalog still exist: revoke user grants, restore IAM catalog defaults and
+    # deregister the S3 Tables location before S3 Tables objects and the stack go.
+    from lf_provision import cleanup_lf
+
+    lf_cleanup = cleanup_lf(
+        session, args.region, outputs=outputs or None, log=lambda msg: print("  " + msg)
+    )
+    report["steps"]["lf_cleanup"] = lf_cleanup
+    print(f"Lake Formation cleanup: action={lf_cleanup.get('action')} ok={lf_cleanup.get('ok')}")
     for key in ("RawBucketName", "KbBucketName"):
         bucket = outputs.get(key)
         if bucket:
@@ -605,6 +616,7 @@ def main(argv: list[str] | None = None) -> int:
         and tracing["exit_code"] == 0
         and s3tables_catalog_cleanup.get("ok", True)
         and glue_post.get("ok", True)
+        and lf_cleanup.get("ok", True)
         and (report["steps"].get("agentcore_cleanup", {}) or {}).get("ok", True)
     )
     PHASE1_ARTIFACTS.mkdir(parents=True, exist_ok=True)

@@ -452,6 +452,64 @@ export class PocDataStack extends Stack {
     );
 
     // ------------------------------------------------------------------
+    // IAM: Lake Formation S3 Tables integration role (Phase 4 LF spike)
+    // Lake Formation assumes this role to vend temporary credentials for data
+    // in the S3 Tables bucket registered with it. Only scratch/idle stacks carry
+    // this role; teardown deregisters the location before deleting the stack.
+    // ------------------------------------------------------------------
+    const lfS3TablesRole = new iam.Role(this, 'LakeFormationS3TablesRole', {
+      roleName: `${project}-lf-s3tables-role`,
+      description: 'ACIA Lake Formation role for S3 Tables credential vending (Phase 4 LF spike)',
+      assumedBy: new iam.ServicePrincipal('lakeformation.amazonaws.com', {
+        conditions: { StringEquals: { 'aws:SourceAccount': account } },
+      }),
+    });
+    const cfnLfRole = lfS3TablesRole.node.defaultChild as iam.CfnRole;
+    cfnLfRole.assumeRolePolicyDocument = {
+      Version: '2012-10-17',
+      Statement: [
+        {
+          Sid: 'AllowLakeFormationToAssumeRole',
+          Effect: 'Allow',
+          Principal: { Service: 'lakeformation.amazonaws.com' },
+          Action: ['sts:AssumeRole', 'sts:SetSourceIdentity', 'sts:SetContext'],
+          Condition: { StringEquals: { 'aws:SourceAccount': account } },
+        },
+      ],
+    };
+    lfS3TablesRole.addToPolicy(
+      new iam.PolicyStatement({
+        sid: 'LakeFormationListS3TableBuckets',
+        actions: ['s3tables:ListTableBuckets'],
+        resources: ['*'],
+      }),
+    );
+    lfS3TablesRole.addToPolicy(
+      new iam.PolicyStatement({
+        sid: 'LakeFormationS3TableBucketAccess',
+        actions: [
+          's3tables:CreateTableBucket',
+          's3tables:GetTableBucket',
+          's3tables:CreateNamespace',
+          's3tables:GetNamespace',
+          's3tables:ListNamespaces',
+          's3tables:DeleteNamespace',
+          's3tables:DeleteTableBucket',
+          's3tables:CreateTable',
+          's3tables:DeleteTable',
+          's3tables:GetTable',
+          's3tables:ListTables',
+          's3tables:RenameTable',
+          's3tables:UpdateTableMetadataLocation',
+          's3tables:GetTableMetadataLocation',
+          's3tables:GetTableData',
+          's3tables:PutTableData',
+        ],
+        resources: [`arn:aws:s3tables:${region}:${account}:bucket/*`],
+      }),
+    );
+
+    // ------------------------------------------------------------------
     // Outputs (consumed by scripts into untracked artifacts/stack-outputs.json)
     // ------------------------------------------------------------------
     new CfnOutput(this, 'RawBucketName', { value: rawBucket.bucketName });
@@ -477,5 +535,6 @@ export class PocDataStack extends Stack {
     new CfnOutput(this, 'ContextKbIngestRoleArn', { value: contextKbIngestRole.roleArn });
     new CfnOutput(this, 'ContextGlueIngestRoleArn', { value: contextGlueIngestRole.roleArn });
     new CfnOutput(this, 'ContextDataAccessRoleArn', { value: contextDataAccessRole.roleArn });
+    new CfnOutput(this, 'LakeFormationS3TablesRoleArn', { value: lfS3TablesRole.roleArn });
   }
 }

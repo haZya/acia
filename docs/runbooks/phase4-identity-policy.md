@@ -83,6 +83,37 @@ The Context path carries user identity only when the caller session is identity-
 (e.g. approved Identity Center permission-set/SSO session). Harness and gateway paths stay
 public-only IAM; no per-user identity is claimed through them.
 
+## Lake Formation structured-data spike (optional)
+
+The optional Lake Formation (LF) lite spike governs the S3 Tables tables with LF and checks
+per-user Context `ExecuteSql` results through identity-enhanced sessions. It registers the
+stack's `LakeFormationS3TablesRole` and switches the account's `s3tablescatalog` integration
+to LF access control for the active working block. The Context data-access role receives no
+LF table grants, so non-TIP structured queries return no S3 Tables data during the spike;
+account-level Lake Formation data-lake/IdP settings are not changed.
+
+- Prerequisite: the least-privilege test-user permission set must also allow
+  `context:ExecuteSql` on the Agent Context ARN (update it in IAM Identity Center before the
+  probe).
+- In a fresh window after `make up` (which applies KB identity settings automatically):
+  - `make lf` registers the S3 Tables bucket location with Lake Formation, switches
+    `s3tablescatalog` to Lake Formation access control (empty default permissions and
+    removal of legacy `IAM_ALLOWED_PRINCIPALS` grants), and grants `SELECT`/`DESCRIBE` on
+    `segment_quarterly` to `analyst` and on `financial_facts` to `lead` (enhanced TIP
+    `user:<name>` principals resolved read-only from Identity Center by primary email). Set
+    `IDC_PROFILE=<local-profile>` if the Identity Center lookup needs a different local
+    profile.
+  - `make lf-probe` makes direct identity-enhanced Context `ExecuteSql` calls for analyst,
+    lead and the no-grant baseline (operator profile) against both tables, checks
+    deterministic marker rows, and writes sanitized `artifacts/phase4/lf-acl-matrix.md` /
+    `.json`. Expected: analyst allows `segment_quarterly` and is denied `financial_facts`;
+    lead allows `financial_facts` and is denied `segment_quarterly`; baseline is denied both.
+    No harness, judge or LLM call is used.
+- `make down` runs LF cleanup automatically before stack destroy: revoke the demo grants,
+  restore IAM catalog defaults (`OverwriteChildResourcePermissionsWithDefault=Accept`) and
+  deregister the S3 Tables location. Standalone cleanup while the stack exists:
+  `uv run python scripts/lf_provision.py --apply --stage cleanup`.
+
 ## Observability and cleanup
 
 - Enable Transaction Search only while collecting traces (`make tracing-on`) and restore
@@ -92,6 +123,3 @@ public-only IAM; no per-user identity is claimed through them.
   are removed with the stack), then Context/data resources, restores Glue discovery and
   Transaction Search post-state, and verifies no `CorpIntelAssistant_*` policy engines
   remain.
-- Phase 4b AWS Greenlight (Preview) is skipped: account preview access is confirmed, but
-  the supported plugin requires Kiro / Claude Code / Codex on Mac/Linux, not this
-  Windows/OpenCode environment. Manual Cedar policies remain the deliverable.

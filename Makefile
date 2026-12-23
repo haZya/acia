@@ -2,7 +2,7 @@
 # All paths are relative to acia/. GNU make is expected (use WSL/Git Bash on Windows).
 #
 # Permission gate: `up`, `down`, `publish`, `sync-kb`, `context`, `identity`,
-# `agentcore-*`, `eval`, `agentcore-eval`, `acl-matrix`, `policy`, `policy-verify`,
+# `agentcore-*`, `eval`, `agentcore-eval`, `acl-matrix`, `lf`, `lf-probe`, `policy`, `policy-verify`,
 # `tracing-on` and `tracing-off` mutate/spend on AWS.
 # Run them only with explicit approval for that action. `make snapshot` is
 # local/network only (no AWS writes).
@@ -34,7 +34,7 @@ export ENABLE_AURORA ENABLE_HOSTED_UI
 
 .PHONY: help test hygiene synth phase0-checks up down snapshot snapshot-plan snapshot-fetch \
         snapshot-build publish sync-kb context context-import context-inspect context-smoke context-status \
-        identity acl-matrix policy policy-verify \
+        identity acl-matrix lf lf-probe policy policy-verify \
         agentcore-deploy agentcore-status agentcore-refresh agentcore-discover agentcore-eval \
         eval score report tracing-on tracing-off tracing-status demo web-deploy clean
 
@@ -59,6 +59,8 @@ help:
 	@echo "  make context-status  Show local context-state.json summary (no AWS calls)"
 	@echo "  make identity      Apply/verify KB identity-aware retrieval settings (Phase 4; requires approval)"
 	@echo "  make acl-matrix    Run G1-G3 KB+Context ACL matrix with local role profiles (paid; approval)"
+	@echo "  make lf            Provision optional Lake Formation for S3 Tables (setup + grants; approval)"
+	@echo "  make lf-probe      Run direct Context ExecuteSql LF ACL probe for analyst/lead/baseline (paid; approval)"
 	@echo "  make policy        Provision Gateway policy engine policies (GATEWAY_MODE=LOG_ONLY|ENFORCE optional; approval)"
 	@echo "  make policy-verify Verify Gateway policy enforcement with direct MCP calls (EXPECT_MODE optional; approval)"
 	@echo "  make agentcore-deploy   Deploy AgentCore gateways/harnesses + policies (requires approval)"
@@ -149,6 +151,17 @@ acl-matrix:
 		$(if $(ANALYST_PROFILE),--analyst-profile $(ANALYST_PROFILE),) \
 		$(if $(LEAD_PROFILE),--lead-profile $(LEAD_PROFILE),) \
 		$(if $(SKIP_CONTEXT),--skip-context,)
+
+lf:
+	$(PY) scripts/lf_provision.py --apply --stage all --region $(REGION) $(if $(PROFILE),--profile $(PROFILE),) \
+		$(if $(IDC_PROFILE),--idc-profile $(IDC_PROFILE),)
+
+lf-probe:
+	$(PY) scripts/lf_acl_matrix.py --apply --region $(REGION) \
+		$(if $(ANALYST_PROFILE),--analyst-profile $(ANALYST_PROFILE),) \
+		$(if $(LEAD_PROFILE),--lead-profile $(LEAD_PROFILE),) \
+		$(if $(BASELINE_PROFILE),--baseline-profile $(BASELINE_PROFILE),) \
+		$(if $(SKIP_BASELINE),--skip-baseline,)
 
 policy:
 	$(PY) scripts/policy_provision.py --apply --region $(REGION) $(if $(PROFILE),--profile $(PROFILE),) \
