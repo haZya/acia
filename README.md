@@ -85,5 +85,7 @@ that action. Scripts that mutate AWS default to a dry run and require `--apply`.
   `config/concepts.yaml`. Real SEC contact email, AWS profile and ACL role-to-email mapping live
   only in gitignored `config/local/` (see `config/acl-users.example.yaml`).
 - Optional features are off by default: Aurora (`ENABLE_AURORA=false`), hosted UI
-  (`ENABLE_HOSTED_UI=false`), harness Memory, Context trace analysis, custom KMS keys,
-  VPC-mode harness, COA, AWS Greenlight, GitHub Actions and identity-provider changes.
+  (`ENABLE_HOSTED_UI=false`; optional low-cost S3 + CloudFront OAC path for manual demos with
+  approval), harness Memory, Context trace analysis, custom KMS keys, VPC-mode harness, COA,
+  AWS Greenlight (Phase 4b; only with a supported coding agent/host and approval), GitHub
+  Actions and identity-provider changes.

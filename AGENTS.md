@@ -10,12 +10,17 @@
   money). Approval for one action does not authorize the next. Allowed without
   asking: local tests, `cdk synth`, `--dry-run`, SDK model inspection and read-only
   AWS checks. See `docs/runbooks/README.md` for operator conventions.
-- **Budget and lifecycle:** hard cap is **$50** for the PoC; pilot evaluation before
-  the full run; destroy when idle (`make down` at the end of each working block after
+- **Budget and lifecycle:** hard cap is **$50** for the PoC, with a **$45 soft
+  target** for Phases 4-6 (post-Phase-3 actual ~$30; keep room for manual demo).
+  Phase 3 full evaluation is frozen: no full/pilot eval rerun or AgentCore
+  batch judge in Phases 4-6 without explicit approval and an upfront cost
+  estimate; judge cost is not in per-run `est_cost_usd`, so track it from Cost
+  Explorer/Budgets. Before any paid action, check actual spend + projected cost.
+  Destroy when idle (`make down` at the end of each working block after
   exporting artifacts, `make up` to rebuild). CloudWatch Transaction Search is
-  account/region-wide; record its pre-state, keep it on only while tracing or evals
-  need it, and use `make tracing-on` / `make tracing-off` so only PoC-owned changes
-  are restored or cleaned up.
+  account/region-wide; record its pre-state, keep it on only while tracing or
+  evals need it, and use `make tracing-on` / `make tracing-off` so only
+  PoC-owned changes are restored or cleaned up.
 - **Read-only AWS access:** use the project-level `aws` MCP server (configured in
   `opencode.jsonc`) for AWS reads. It should authenticate with a dedicated
   least-privilege profile/role, never an administrator role. Do not work around a

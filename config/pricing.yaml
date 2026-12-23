@@ -26,9 +26,17 @@ agentcore:
   runtime_arm_memory_usd_per_gb_hour: 0.0169
   gateway_usd_per_1000_invocations: 0.005
   evaluations_usd_per_1000_orchestration_tasks: 0.50
+  # Indicative only: Phase 3 actual judge cost was far higher (see observed_phase3 below).
   judge_tokens_per_million: {input: 0.20, output: 1.00}
+  # Observed in Cost Explorer for Phase 3 pilot + full + retries (4 primary evaluators):
+  # AgentCore Evaluations total ~= $16.67 (BuiltIn-Input:Tier2 $15.09, Output:Tier2 $1.31,
+  # Orchestration:Tier1 $0.27). AgentCore Evaluations/judge cost is NOT included in per-run
+  # est_cost_usd (score_runs.py sums tokens + gateway + KB + Context + runtime only).
+  observed_phase3_evaluations_usd: 16.67
 
 notes:
   - "Managed KB parsing, managed embeddings and managed reranking are listed at $0 incremental."
   - "CloudWatch logs/traces and Transaction Search are billed by CloudWatch; small volumes here."
+  - "Phase 3 actual (2026-12-24): total ~= $29.82; Evaluations/judge ~= $16.67, Ergo ~= $11.27 (cache-write ~= $8.94), Managed KB ~= $1.04, Runtime ~= $0.77. Per-run est_cost_usd excludes judge cost; track judge from Cost Explorer."
+  - "Phase 3 full evaluation is frozen; no full eval or AgentCore judge batch in Phases 4-6 without separate approval and upfront cost estimate."
   - "See docs/decisions.md for pricing sources and any updates."
