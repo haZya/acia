@@ -249,7 +249,7 @@ def provision_policies(
                 control.update_policy(
                     policyEngineId=engine_id,
                     policyId=existing_policy["policyId"],
-                    description=desired["description"],
+                    description={"optionalValue": desired["description"]},
                     definition={"policy": {"statement": desired["statement"]}},
                     validationMode=desired["validation_mode"],
                     enforcementMode=desired["enforcement_mode"],
@@ -366,14 +366,17 @@ _GATEWAY_UPDATE_FIELDS = (
 def build_gateway_mode_update(detail: dict[str, Any], mode: str) -> dict[str, Any]:
     if mode not in _MODES:
         raise ValueError(f"invalid policy engine mode {mode!r}")
-    for field in ("gatewayIdentifier", "name", "roleArn", "authorizerType"):
+    gateway_identifier = detail.get("gatewayIdentifier") or detail.get("gatewayId")
+    if not gateway_identifier:
+        raise ValueError("gateway detail missing required field gatewayIdentifier/gatewayId")
+    for field in ("name", "roleArn", "authorizerType"):
         if not detail.get(field):
             raise ValueError(f"gateway detail missing required field {field}")
     policy_cfg = dict(detail.get("policyEngineConfiguration") or {})
     if not policy_cfg.get("arn"):
         raise ValueError("gateway has no attached policy engine ARN")
     kwargs: dict[str, Any] = {
-        "gatewayIdentifier": detail["gatewayIdentifier"],
+        "gatewayIdentifier": gateway_identifier,
         "name": detail["name"],
         "roleArn": detail["roleArn"],
         "authorizerType": detail["authorizerType"],
@@ -529,13 +532,18 @@ def main(argv: list[str] | None = None) -> int:
         gateways[manifest["gateway"]]["policy_engine_configuration"] = {
             "mode": (report.get("gateway_mode") or {}).get("mode") or report.get("gateway_policy_mode"),
         }
-    state.setdefault("policy_engines", {})[manifest["policy_engine"]] = {
-        "id": engine["id"],
-        "arn": engine["arn"],
-        "name": engine["name"],
-        "status": engine.get("status"),
-        "updated_at": utc_now(),
-    }
+    engines_state = state.setdefault("policy_engines", {})
+    engine_entry = dict(engines_state.get(manifest["policy_engine"]) or {})
+    engine_entry.update(
+        {
+            "id": engine["id"],
+            "arn": engine["arn"],
+            "name": engine["name"],
+            "status": engine.get("status"),
+            "updated_at": utc_now(),
+        }
+    )
+    engines_state[manifest["policy_engine"]] = engine_entry
     write_json(state_path, state)
     PHASE4_ARTIFACTS.mkdir(parents=True, exist_ok=True)
     write_json(PHASE4_ARTIFACTS / "policy_provision.json", report)

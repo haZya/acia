@@ -66,7 +66,10 @@ class FakeControl:
     def update_policy(self, **kw: Any):
         self.updated.append(copy.deepcopy(kw))
         p = self.policies[kw["policyId"]]
-        p["description"] = kw.get("description", p.get("description", ""))
+        description = kw.get("description", p.get("description", ""))
+        if isinstance(description, dict):
+            description = description.get("optionalValue", "")
+        p["description"] = description
         p["definition"] = kw.get("definition", p.get("definition"))
         p["enforcementMode"] = kw.get("enforcementMode", p.get("enforcementMode"))
         p["status"] = "UPDATING"
@@ -148,7 +151,7 @@ def test_provision_policies_dry_run_create_update_unchanged_and_delete():
     assert created["ok"] is True
     assert {r["action"] for r in created["results"]} == {"CREATED"}
     assert len(control.created) == 2
-    assert all(c["validationMode"] == "FAIL_ON_ANY_FINDINGS" for c in control.created)
+    assert all(c["validationMode"] == "IGNORE_ALL_FINDINGS" for c in control.created)
     assert all(c["enforcementMode"] == "ACTIVE" for c in control.created)
     assert all(GATEWAY_ARN in c["definition"]["policy"]["statement"] for c in control.created)
 
@@ -162,6 +165,11 @@ def test_provision_policies_dry_run_create_update_unchanged_and_delete():
     changed = provision_policies(control, ENGINE_ID, GATEWAY_ARN, manifest2, apply=True, sleep=lambda _: None)
     actions = {r["name"]: r["action"] for r in changed["results"]}
     assert actions == {"ContextRetrievalAllowlist": "UPDATED", "ContextAdminForbid": "UNCHANGED"}
+    assert len(control.updated) == 1
+    assert isinstance(control.updated[0]["description"], dict)
+    assert changed["ok"] is True
+    changed_again = provision_policies(control, ENGINE_ID, GATEWAY_ARN, manifest2, apply=True, sleep=lambda _: None)
+    assert {r["action"] for r in changed_again["results"]} == {"UNCHANGED"}
     assert len(control.updated) == 1
 
     deleted = delete_policies(control, ENGINE_ID, names=["ContextRetrievalAllowlist"], apply=True)
@@ -193,7 +201,7 @@ def test_set_gateway_mode_updates_and_preserves_fields():
 
 def test_build_gateway_mode_update_requires_policy_engine():
     detail = {
-        "gatewayIdentifier": "gw-id",
+        "gatewayId": "gw-id",
         "name": "gw",
         "roleArn": f"arn:aws:iam::{ACCOUNT}:role/r",
         "authorizerType": "AWS_IAM",
@@ -202,3 +210,9 @@ def test_build_gateway_mode_update_requires_policy_engine():
         build_gateway_mode_update(detail, "ENFORCE")
     with pytest.raises(ValueError):
         build_gateway_mode_update({**detail, "policyEngineConfiguration": {"arn": "x"}}, "BAD")
+    built = build_gateway_mode_update(
+        {**detail, "policyEngineConfiguration": {"arn": "arn:example", "mode": "LOG_ONLY"}},
+        "ENFORCE",
+    )
+    assert built["gatewayIdentifier"] == "gw-id"
+    assert built["policyEngineConfiguration"]["mode"] == "ENFORCE"

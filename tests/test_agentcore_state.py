@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 from agentcore_state import (
+    _list_all,
     ensure_agentcore_target_file,
     harness_runtime_info,
     physical_gateway_name,
@@ -11,6 +12,19 @@ from agentcore_state import (
     physical_policy_engine_name,
     resolve_acia_inputs,
 )
+
+
+def test_list_all_forwards_kwargs_and_paginates():
+    calls = []
+
+    def fn(**kw):
+        calls.append(kw)
+        if "nextToken" not in kw:
+            return {"items": [{"n": 1}], "nextToken": "page2"}
+        return {"items": [{"n": 2}]}
+
+    assert _list_all(fn, "items", maxResults=100) == [{"n": 1}, {"n": 2}]
+    assert calls == [{"maxResults": 100}, {"maxResults": 100, "nextToken": "page2"}]
 
 
 class _FakeSts:

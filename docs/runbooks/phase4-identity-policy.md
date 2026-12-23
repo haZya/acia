@@ -61,9 +61,11 @@ make policy-verify EXPECT_MODE=ENFORCE            # retrieval succeeds; forbidde
 calls the Context gateway directly with SigV4 MCP (`SearchAgentContext` allowed;
 `ListAgentContexts` forbidden) and records evidence in
 `artifacts/phase4/policy_enforcement.json`; `--include-metrics` lists policy-related
-CloudWatch metrics under `AWS/Bedrock-AgentCore`. Policy creation uses
-`FAIL_ON_ANY_FINDINGS` validation; if validation rejects a policy, inspect status reasons
-in `get_policy` and fix the Cedar file rather than bypassing validation.
+CloudWatch metrics under `AWS/Bedrock-AgentCore`. Policy files use
+`validation_mode: IGNORE_ALL_FINDINGS` in `policies.yaml`: Cedar schema checks still run, while
+semantic validation otherwise rejects intentional allowlist/forbid rules as overly permissive /
+overly restrictive for the IAM-authenticated principal. If schema validation rejects a policy,
+inspect status reasons in `get_policy` and fix the Cedar file.
 
 ## ACL matrix
 

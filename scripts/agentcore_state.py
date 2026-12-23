@@ -140,14 +140,14 @@ def harness_runtime_info(harness_detail: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _list_all(fn, key: str) -> list[dict[str, Any]]:
+def _list_all(fn, key: str, **kwargs: Any) -> list[dict[str, Any]]:
     items: list[dict[str, Any]] = []
     token = None
     while True:
-        kwargs: dict[str, Any] = {"maxResults": 100}
+        kwargs_page: dict[str, Any] = dict(kwargs)
         if token:
-            kwargs["nextToken"] = token
-        resp = fn(**kwargs)
+            kwargs_page["nextToken"] = token
+        resp = fn(**kwargs_page)
         items.extend(resp.get(key, []) or [])
         token = resp.get("nextToken")
         if not token:

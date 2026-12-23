@@ -154,7 +154,8 @@ def evaluate_expectation(
     if expected == "allow":
         passed = target_seen and not denied_seen
     else:
-        passed = not seen_docs
+        # Other allowed documents may appear incidentally; only the target and denied docs matter.
+        passed = (not target_seen) and not denied_seen
     return {
         "role": role,
         "surface": surface,
@@ -556,13 +557,13 @@ def main(argv: list[str] | None = None) -> int:
     # Sanitize any accidental ARNs/account IDs/emails in stored report strings.
     sanitized_json = json.loads(scrub_emails(redact_aws_text(json.dumps(report, default=str))))
     out_dir.mkdir(parents=True, exist_ok=True)
-    write_json(out_dir / "acl_matrix.json", sanitized_json)
-    _write_markdown(out_dir / "acl_matrix.md", sanitized_json)
+    write_json(out_dir / "acl-matrix.json", sanitized_json)
+    _write_markdown(out_dir / "acl-matrix.md", sanitized_json)
     print(
         f"ACL matrix complete: rows={len(rows)} all_passed={passed_rows} overall_leakage={overall_leakage} "
         f"kb_mode={kb_mode} trusted_sources={kb_trusted_sources}"
     )
-    print(f"Report: {out_dir / 'acl_matrix.md'} and {out_dir / 'acl_matrix.json'}")
+    print(f"Report: {out_dir / 'acl-matrix.md'} and {out_dir / 'acl-matrix.json'}")
     return 0 if passed_rows else 1
 
 

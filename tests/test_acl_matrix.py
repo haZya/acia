@@ -52,6 +52,12 @@ def test_evaluate_expectation_allow_deny_and_leakage():
     )
     assert ok["passed"] is True and ok["leakage_count"] == 0 and ok["target_doc_seen"] is True
 
+    # An allowed document for the role may appear incidentally on another CQ; deny only concerns target/denied docs.
+    allowed_doc_incidental = evaluate_expectation(
+        role="analyst", cq_id="G1", cqs=cqs, seen_docs={"SYNTHETIC_board_update.md"}, surface="kb_retrieve"
+    )
+    assert allowed_doc_incidental["passed"] is True and allowed_doc_incidental["leakage_count"] == 0
+
     denied_ok = evaluate_expectation(
         role="analyst", cq_id="G1", cqs=cqs, seen_docs=set(), surface="kb_retrieve"
     )
