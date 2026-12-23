@@ -8,6 +8,7 @@ from agentcore_state import (
     harness_runtime_info,
     physical_gateway_name,
     physical_harness_name,
+    physical_policy_engine_name,
     resolve_acia_inputs,
 )
 
@@ -30,6 +31,8 @@ def test_physical_names_match_cdk_length_constraints():
     assert physical_harness_name("context_on") == "CorpIntelAssistant_default_context_on"
     for name in ("model_only", "kb_only", "context_on"):
         assert len(physical_harness_name(name)) <= 40
+    assert physical_policy_engine_name("context_policy") == "CorpIntelAssistant_default_context_policy"
+    assert len(physical_policy_engine_name("context_policy")) <= 48
 
 
 def test_harness_runtime_info_builds_log_group_and_service_name():

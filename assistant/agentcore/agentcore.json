@@ -13,7 +13,18 @@
   "credentials": [],
   "evaluators": [],
   "onlineEvalConfigs": [],
-  "policyEngines": [],
+  "policyEngines": [
+    {
+      "name": "context_policy",
+      "description": "ACIA Context gateway retrieval-only policy engine",
+      "tags": {
+        "project": "corp-intel-poc",
+        "env": "poc",
+        "phase": "4"
+      },
+      "policies": []
+    }
+  ],
   "configBundles": [],
   "harnesses": [
     {
@@ -90,7 +101,11 @@
             "region": "us-east-1"
           }
         }
-      ]
+      ],
+      "policyEngineConfiguration": {
+        "policyEngineName": "context_policy",
+        "mode": "ENFORCE"
+      }
     }
   ]
 }

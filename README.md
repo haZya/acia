@@ -4,9 +4,10 @@ A production-shaped, cost-conscious proof of concept that puts **AWS Context** b
 analyst and a frozen, reproducible snapshot of Amazon.com, Inc. corporate data: SEC XBRL facts
 and filings, Amazon press and news items, curated segment metrics and corporate events.
 
-> **Research PoC only. Not investment advice.** Public data only. Phases 1-3 use a public
-> corpus and a service-role retrieval path; per-user access control is deferred to Phase 4.
-> Synthetic restricted notes exist only to exercise ACL-aware retrieval later.
+> **Research PoC only. Not investment advice.** The corpus is public data plus clearly
+> labelled synthetic restricted notes used only for the Phase 4 ACL demonstration. The
+> managed harness/gateway path is public-only; per-user ACL enforcement is demonstrated
+> with direct identity-enhanced KB/Context sessions.
 
 ## How it works
 
@@ -69,12 +70,16 @@ Deploy and operate with the runbooks:
 - [`docs/runbooks/phase3-agentcore-evaluation.md`](docs/runbooks/phase3-agentcore-evaluation.md) -
   deploy the AgentCore gateways and three harnesses, run the pilot/full evaluation, score runs,
   generate sanitized reports and tear down.
+- [`docs/runbooks/phase4-identity-policy.md`](docs/runbooks/phase4-identity-policy.md) -
+  apply identity-aware KB/Context settings, provision and enforce Gateway Cedar policies, and
+  run the direct identity-enhanced G1-G3 ACL matrix.
 - [`docs/runbooks/README.md`](docs/runbooks/README.md) - operator conventions; `AGENTS.md` -
   permission gate, budget, hygiene rules and MCP setup.
 
-`make publish`, `make sync-kb`, `make up`, `make down`, `make context`, `make context-smoke`,
-`make eval` and `make tracing-on/off` mutate or spend on AWS and require explicit approval for
-that action. Scripts that mutate AWS default to a dry run and require `--apply`.
+`make publish`, `make sync-kb`, `make up`, `make down`, `make context`, `make identity`,
+`make acl-matrix`, `make policy`, `make policy-verify`, `make context-smoke`, `make eval`
+and `make tracing-on/off` mutate or spend on AWS and require explicit approval for that
+action. Scripts that mutate AWS default to a dry run and require `--apply`.
 
 ## Configuration
 

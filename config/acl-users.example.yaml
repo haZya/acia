@@ -3,3 +3,8 @@
 roles:
   analyst: "analyst@example.com"
   lead: "ir-lead@example.com"
+# Optional Phase 4 local-only AWS CLI SSO profile names for the two test users
+# (create profiles on the operator machine only; never commit real profile names).
+# profiles:
+#   analyst: "<ANALYST_SSO_PROFILE>"
+#   lead: "<LEAD_SSO_PROFILE>"

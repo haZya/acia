@@ -6,6 +6,8 @@
   provisioning stages, grounding review, customization, direct smoke and cleanup.
 - [`phase3-agentcore-evaluation.md`](phase3-agentcore-evaluation.md) - AgentCore gateways,
   harnesses, pilot/full evaluation, scoring, reports and teardown.
+- [`phase4-identity-policy.md`](phase4-identity-policy.md) - ACL-aware KB/Context settings,
+  identity-enhanced ACL matrix, Gateway policy provisioning/enforcement and cleanup.
 
 ## Permission gate
 

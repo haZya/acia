@@ -49,6 +49,25 @@ def test_agentcore_project_config_has_required_resources():
         "service": "context-mcp",
         "region": "us-east-1",
     }
+    # Phase 4: policy engine attached to the Context gateway, policies provisioned
+    # after deploy with the deployed gateway ARN (statement lives in policies/*.cedar).
+    assert gateways["corp-intel-context-gw"]["policyEngineConfiguration"] == {
+        "policyEngineName": "context_policy",
+        "mode": "ENFORCE",
+    }
+    assert "policyEngineConfiguration" not in gateways["corp-intel-kb-gw"]
+    engines = {e["name"]: e for e in spec["policyEngines"]}
+    assert set(engines) == {"context_policy"}
+    assert engines["context_policy"]["policies"] == []
+    manifest_path = ASSISTANT / "policies" / "policies.yaml"
+    manifest = _load_yaml(manifest_path)
+    assert manifest["policy_engine"] == "context_policy"
+    assert manifest["gateway"] == "corp-intel-context-gw"
+    assert [p["name"] for p in manifest["policies"]] == ["ContextRetrievalAllowlist", "ContextAdminForbid"]
+    for item in manifest["policies"]:
+        text = (ASSISTANT / "policies" / item["file"]).read_text(encoding="utf-8")
+        assert "<CONTEXT_GATEWAY_ARN>" in text
+        assert "arn:aws:bedrock-agentcore:" not in text
 
 
 def test_harness_configs_are_least_privilege_and_shared_limits():
@@ -141,6 +160,7 @@ def test_cdk_stack_wires_dynamic_runtime_values():
     assert "ACIA_AGENT_CONTEXT_ID" in bin_ts and "ACIA_KB_ID" in bin_ts
     assert "prompts/base.md" in bin_ts and "prompts/context.md" in bin_ts
     assert "agentContextId" in bin_ts
+    assert "ACIA_POLICY_MODE" in bin_ts
     assert "context:AgenticRetrieve" in stack_ts and "context:ExecuteSql" in stack_ts
     assert "addPropertyOverride('Tools'" in stack_ts
     assert "corp-intel-context-gw" in stack_ts and "corp-intel-kb-gw" in stack_ts
