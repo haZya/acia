@@ -66,6 +66,9 @@ Deploy and operate with the runbooks:
 - [`docs/runbooks/phase2-context-semantic-layer.md`](docs/runbooks/phase2-context-semantic-layer.md) -
   provision the AWS Context ontology, connections, Agent Context, grounding, customization and
   run the direct retrieval smoke.
+- [`docs/runbooks/phase3-agentcore-evaluation.md`](docs/runbooks/phase3-agentcore-evaluation.md) -
+  deploy the AgentCore gateways and three harnesses, run the pilot/full evaluation, score runs,
+  generate sanitized reports and tear down.
 - [`docs/runbooks/README.md`](docs/runbooks/README.md) - operator conventions; `AGENTS.md` -
   permission gate, budget, hygiene rules and MCP setup.
 

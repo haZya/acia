@@ -3,21 +3,30 @@
 arms:
   model:
     label: "Model only (A)"
-    harness: corp-intel-model-only
+    harness: model_only
     tools: []
-    allowed_tools: []
+    allowed_tools: ["@none"]
     prompt_file: assistant/prompts/base.md
   kb:
     label: "Vector KB only (B)"
-    harness: corp-intel-kb-only
+    harness: kb_only
     gateway: corp-intel-kb-gw
+    gateway_tool_name: kb
     tools: ["kb"]
+    allowed_tools:
+      - "@kb/kb___Retrieve"
+      - "@kb/kb___AgenticRetrieveStream"
     prompt_file: assistant/prompts/kb.md
   context:
     label: "Context On (C)"
-    harness: corp-intel-context-on
+    harness: context_on
     gateway: corp-intel-context-gw
+    gateway_tool_name: context
     tools: ["context"]
+    allowed_tools:
+      - "@context/context___context___AgenticRetrieve"
+      - "@context/context___context___SearchAgentContext"
+      - "@context/context___context___ExecuteSql"
     prompt_file: assistant/prompts/context.md
 default_arm: context
 

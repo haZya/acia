@@ -1,0 +1,96 @@
+{
+  "name": "CorpIntelAssistant",
+  "version": 2,
+  "managedBy": "CDK",
+  "tags": {
+    "project": "corp-intel-poc",
+    "env": "poc",
+    "phase": "3"
+  },
+  "runtimes": [],
+  "memories": [],
+  "knowledgeBases": [],
+  "credentials": [],
+  "evaluators": [],
+  "onlineEvalConfigs": [],
+  "policyEngines": [],
+  "configBundles": [],
+  "harnesses": [
+    {
+      "name": "model_only",
+      "path": "app/model_only"
+    },
+    {
+      "name": "kb_only",
+      "path": "app/kb_only"
+    },
+    {
+      "name": "context_on",
+      "path": "app/context_on"
+    }
+  ],
+  "agentCoreGateways": [
+    {
+      "name": "corp-intel-kb-gw",
+      "description": "Managed Knowledge Base baseline gateway for the ACIA PoC",
+      "protocolType": "MCP",
+      "authorizerType": "AWS_IAM",
+      "enableSemanticSearch": false,
+      "exceptionLevel": "NONE",
+      "targets": [
+        {
+          "name": "kb",
+          "targetType": "connector",
+          "connectorId": "bedrock-knowledge-bases",
+          "configurations": [
+            {
+              "name": "Retrieve",
+              "parameterValues": {
+                "knowledgeBaseId": "ACIAKBID00"
+              }
+            },
+            {
+              "name": "AgenticRetrieveStream",
+              "parameterValues": {
+                "retrievers": [
+                  {
+                    "description": "ACIA frozen public snapshot Managed KB",
+                    "configuration": {
+                      "knowledgeBase": {
+                        "knowledgeBaseId": "ACIAKBID00"
+                      }
+                    }
+                  }
+                ],
+                "agenticRetrieveConfiguration": {
+                  "foundationModelType": "MANAGED",
+                  "rerankingModelType": "MANAGED"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "corp-intel-context-gw",
+      "description": "AWS Context MCP gateway for the ACIA PoC",
+      "protocolType": "MCP",
+      "authorizerType": "AWS_IAM",
+      "enableSemanticSearch": false,
+      "exceptionLevel": "NONE",
+      "targets": [
+        {
+          "name": "context",
+          "targetType": "mcpServer",
+          "endpoint": "https://context-mcp.us-east-1.api.aws/mcp",
+          "outboundAuth": {
+            "type": "GATEWAY_IAM_ROLE",
+            "service": "context-mcp",
+            "region": "us-east-1"
+          }
+        }
+      ]
+    }
+  ]
+}

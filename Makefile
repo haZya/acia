@@ -1,9 +1,10 @@
 # Amazon Corporate Intelligence Assistant — operator entrypoints.
 # All paths are relative to acia/. GNU make is expected (use WSL/Git Bash on Windows).
 #
-# Permission gate: `up`, `down`, `publish`, `sync-kb`, `context`, `eval`,
-# `tracing-on` and `tracing-off` mutate/spend on AWS. Run them only with explicit
-# approval for that action. `make snapshot` is local/network only (no AWS writes).
+# Permission gate: `up`, `down`, `publish`, `sync-kb`, `context`, `agentcore-*`,
+# `eval`, `agentcore-eval`, `tracing-on` and `tracing-off` mutate/spend on AWS.
+# Run them only with explicit approval for that action. `make snapshot` is
+# local/network only (no AWS writes).
 
 SHELL := /bin/sh
 UV ?= uv
@@ -11,8 +12,14 @@ PY := $(UV) run python
 PYTEST := $(UV) run pytest
 REGION ?= us-east-1
 PROFILE ?=
-ACIA_PHASE ?= 2
+ACIA_PHASE ?= 3
 STAGE ?= all
+ARMS ?= all
+CQS ?= core
+REPEAT ?= 1
+RUN_ID ?=
+MODEL ?=
+EVAL_LABEL ?=
 export ACIA_PHASE
 
 # Optional flags (all OFF by default per plan)
@@ -21,8 +28,9 @@ ENABLE_HOSTED_UI ?= false
 export ENABLE_AURORA ENABLE_HOSTED_UI
 
 .PHONY: help test hygiene synth phase0-checks up down snapshot snapshot-plan snapshot-fetch \
-        snapshot-build publish sync-kb context context-import context-inspect context-smoke context-status eval report tracing-on tracing-off tracing-status \
-        demo web-deploy clean
+        snapshot-build publish sync-kb context context-import context-inspect context-smoke context-status \
+        agentcore-deploy agentcore-status agentcore-refresh agentcore-discover agentcore-eval \
+        eval score report tracing-on tracing-off tracing-status demo web-deploy clean
 
 help:
 	@echo "ACIA PoC targets:"
@@ -37,14 +45,20 @@ help:
 	@echo "  make publish         Publish snapshot to S3/S3 Tables/DynamoDB/KB bucket (requires approval)"
 	@echo "  make sync-kb         Trigger KB ingestion + smoke retrieval (requires approval)"
 	@echo "  make up              Deploy stack + publish + sync KB + provision Context (requires approval)"
-	@echo "  make down            Export-safe teardown incl. Context resources + tracing post-state (requires approval)"
+	@echo "  make down            Export-safe teardown incl. AgentCore + Context resources + tracing post-state (requires approval)"
 	@echo "  make context         Provision/update AWS Context stages (STAGE=all|ontology|connections|agent-context|grounding|customization|instructions; approval)"
 	@echo "  make context-import  StartTask importOntology only (triggers grounding; approval)"
 	@echo "  make context-inspect List pending grounding proposals and write artifacts/phase2/grounding_proposals.json (read-only; approval)"
 	@echo "  make context-smoke   Run direct Context smoke on the 12 core CQs (paid retrieval; approval)"
 	@echo "  make context-status  Show local context-state.json summary (no AWS calls)"
+	@echo "  make agentcore-deploy   Deploy AgentCore gateways/harnesses (requires approval)"
+	@echo "  make agentcore-status   Show local AgentCore inputs/state summary (no AWS calls)"
+	@echo "  make agentcore-refresh  Refresh artifacts/agentcore-state.json (read-only AWS)"
+	@echo "  make agentcore-discover Discover gateway tools + smoke gateway retrieval (approval)"
 	@echo "  make eval            Run the harness evaluation (requires approval; pilot first)"
-	@echo "  make report          Generate sanitized evaluation report"
+	@echo "  make agentcore-eval  Run AgentCore Evaluations on a scored run (RUN_ID=...; approval)"
+	@echo "  make score           Deterministic scoring for a run (RUN_ID=...; local)"
+	@echo "  make report          Generate sanitized evaluation report (RUN_ID=...; local)"
 	@echo "  make tracing-on      Enable CloudWatch Transaction Search if pre-state was off (approval)"
 	@echo "  make tracing-off     Restore pre-state destination/cleanup only if PoC enabled it (approval)"
 	@echo "  make tracing-status  Show recorded pre-state and local toggle state (read-only)"
@@ -100,7 +114,7 @@ up:
 down:
 	$(PY) scripts/teardown.py --apply --region $(REGION) $(if $(PROFILE),--profile $(PROFILE),)
 
-# --- Context & Evaluation (later phases) ------------------------------------
+# --- Context & Evaluation (explicit approval required) ----------------------
 context:
 	$(PY) scripts/context_provision.py --apply --stage $(STAGE) --region $(REGION) $(if $(PROFILE),--profile $(PROFILE),)
 
@@ -116,11 +130,33 @@ context-smoke:
 context-status:
 	$(PY) scripts/context_provision.py --stage status
 
+agentcore-deploy:
+	$(PY) scripts/agentcore_deploy.py --apply --region $(REGION) $(if $(PROFILE),--profile $(PROFILE),)
+
+agentcore-status:
+	$(PY) scripts/agentcore_state.py
+
+agentcore-refresh:
+	$(PY) scripts/agentcore_state.py --refresh --region $(REGION) $(if $(PROFILE),--profile $(PROFILE),)
+
+agentcore-discover:
+	$(PY) scripts/agentcore_discover.py --apply --call-smoke --region $(REGION) $(if $(PROFILE),--profile $(PROFILE),)
+
 eval:
-	$(PY) scripts/run_eval.py --region $(REGION) $(if $(PROFILE),--profile $(PROFILE),)
+	$(PY) scripts/run_eval.py --apply --region $(REGION) --arms $(ARMS) --cqs $(CQS) --repeat $(REPEAT) \
+		$(if $(RUN_ID),--run-id $(RUN_ID),) $(if $(MODEL),--model $(MODEL),) $(if $(EVAL_LABEL),--label $(EVAL_LABEL),) \
+		$(if $(PROFILE),--profile $(PROFILE),)
+
+agentcore-eval:
+	@test -n "$(RUN_ID)" || (echo "RUN_ID is required, e.g. make agentcore-eval RUN_ID=<run_id>" && exit 2)
+	$(PY) scripts/run_agentcore_eval.py --run-id $(RUN_ID) --apply --region $(REGION) --arms $(ARMS) $(if $(PROFILE),--profile $(PROFILE),)
+
+score:
+	@test -n "$(RUN_ID)" || (echo "RUN_ID is required, e.g. make score RUN_ID=<run_id>" && exit 2)
+	$(PY) scripts/score_runs.py --run-id $(RUN_ID)
 
 report:
-	$(PY) scripts/report.py
+	$(PY) scripts/report.py $(if $(RUN_ID),--run-id $(RUN_ID),)
 
 # --- CloudWatch Transaction Search -----------------------------------------
 tracing-on:

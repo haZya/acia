@@ -1,0 +1,176 @@
+#!/usr/bin/env python3
+"""Deploy the ACIA AgentCore CLI project (gateways, targets, harnesses).
+
+Default mode is a DRY RUN. Pass --apply only after explicit approval: this
+runs `agentcore deploy` (CloudFormation deploy of gateways and harnesses and
+may invoke paid AWS services). It also writes the gitignored local
+assistant/agentcore/aws-targets.json for the current account/region.
+
+Local AgentCore CLI Transaction Search auto-enable is turned off before deploy
+so the PoC keeps explicit control via scripts/toggle_tracing.py.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+from agentcore_state import (
+    AGENTCORE_STATE_PATH,
+    ASSISTANT_DIR,
+    PHASE3_ARTIFACTS,
+    STACK_NAME,
+    ensure_agentcore_target_file,
+    fetch_agentcore_state,
+    resolve_acia_inputs,
+)
+from common import (
+    PROJECT_ROOT,
+    make_boto3_session,
+    redact_aws_text,
+    resolve_aws_profile,
+    utc_now,
+    write_json,
+)
+
+
+def _tracing_snapshot(session) -> dict[str, Any]:
+    xray = session.client("xray")
+    logs = session.client("logs")
+    dest = xray.get_trace_segment_destination()
+    policies = logs.describe_resource_policies().get("resourcePolicies", [])
+    return {
+        "at": utc_now(),
+        "destination": dest.get("Destination"),
+        "status": dest.get("Status"),
+        "logs_resource_policies": sorted(p.get("policyName", "") for p in policies),
+    }
+
+
+def _run_agentcore(args: list[str], *, cwd: Path, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    exe = shutil.which("agentcore")
+    if not exe:
+        raise RuntimeError("agentcore CLI not found in PATH; install @aws/agentcore (>= 1.7.0)")
+    if os.name == "nt" and exe.lower().endswith(".ps1"):
+        # Prefer the .cmd shim when available so subprocess works without PowerShell.
+        cmd_shim = exe[:-4] + ".cmd"
+        if Path(cmd_shim).exists():
+            exe = cmd_shim
+    return subprocess.run(
+        [exe, *args],
+        cwd=str(cwd),
+        env=env,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Deploy the ACIA AgentCore project")
+    parser.add_argument("--apply", action="store_true", help="actually deploy (default: dry run)")
+    parser.add_argument("--region", default="us-east-1")
+    parser.add_argument("--profile", default=None)
+    parser.add_argument("--target", default="default")
+    parser.add_argument("--timeout-seconds", type=int, default=2400)
+    args = parser.parse_args(argv)
+
+    if not args.apply:
+        print("DRY RUN: AgentCore deploy sequence (no AWS calls):")
+        print(f"  1. resolve local inputs from artifacts/stack-outputs.json + artifacts/context-state.json")
+        print(f"  2. write gitignored assistant/agentcore/aws-targets.json for the current account/region (target={args.target})")
+        print("  3. set local AgentCore CLI config transactionSearch=false (keeps tracing under toggle_tracing.py control)")
+        print(f"  4. agentcore deploy --yes --target {args.target} --region {args.region} (stack {STACK_NAME})")
+        print("  5. refresh artifacts/agentcore-state.json and record tracing pre/post")
+        print("Re-run with --apply after explicit approval.")
+        return 0
+
+    started = time.time()
+    resolved_profile = resolve_aws_profile(args.profile)
+    if resolved_profile:
+        os.environ["AWS_PROFILE"] = resolved_profile
+    os.environ["AWS_REGION"] = args.region
+    os.environ["AWS_DEFAULT_REGION"] = args.region
+    session = make_boto3_session(args.region, args.profile)
+    inputs = resolve_acia_inputs(PROJECT_ROOT)
+
+    target = ensure_agentcore_target_file(session=session, region=args.region, target_name=args.target)
+    print(f"Local deployment target written (target={target['name']} region={target['region']} account redacted).")
+
+    env = os.environ.copy()
+    if resolved_profile:
+        env["AWS_PROFILE"] = resolved_profile
+    env["AWS_REGION"] = args.region
+    env["AWS_DEFAULT_REGION"] = args.region
+    env["ACIA_KB_ID"] = inputs["kb_id"]
+    env["ACIA_AGENT_CONTEXT_ID"] = inputs["agent_context_id"]
+    if inputs.get("agent_context_arn"):
+        env["ACIA_AGENT_CONTEXT_ARN"] = inputs["agent_context_arn"]
+    env["ACIA_SNAPSHOT_ID"] = inputs["snapshot_id"]
+    env["ACIA_AS_OF_DATE"] = inputs["as_of_date"]
+
+    # Prevent `agentcore deploy` from enabling account-wide Transaction Search on its own.
+    cfg = _run_agentcore(["config", "transactionSearch", "false"], cwd=ASSISTANT_DIR, env=env)
+    if cfg.returncode != 0:
+        print(redact_aws_text((cfg.stdout or "") + "\n" + (cfg.stderr or "")), file=sys.stderr)
+        raise RuntimeError("failed to disable AgentCore CLI transactionSearch auto-enable locally")
+    print("Local AgentCore CLI transactionSearch auto-enable disabled; use make tracing-on/off.")
+
+    pre_tracing = _tracing_snapshot(session)
+    report: dict[str, Any] = {
+        "started_at": utc_now(),
+        "region": args.region,
+        "target": args.target,
+        "stack_name": STACK_NAME,
+        "tracing_pre": pre_tracing,
+    }
+    print(f"Running agentcore deploy (stack {STACK_NAME})...")
+    proc = _run_agentcore(
+        ["deploy", "--yes", "--target", args.target, "--region", args.region, "--json"],
+        cwd=ASSISTANT_DIR,
+        env=env,
+    )
+    tail = "\n".join((((proc.stdout or "") + "\n" + (proc.stderr or "")).splitlines())[-40:])
+    report["deploy_exit_code"] = proc.returncode
+    report["deploy_output_tail"] = redact_aws_text(tail)[-4000:]
+    if proc.returncode != 0:
+        print(redact_aws_text(tail))
+        write_json(PHASE3_ARTIFACTS / "agentcore_deploy_report.json", report)
+        raise RuntimeError(f"agentcore deploy failed with exit code {proc.returncode}")
+
+    state = fetch_agentcore_state(session, region=args.region, stack_name=STACK_NAME, target_name=args.target)
+    existing = json.loads(AGENTCORE_STATE_PATH.read_text(encoding="utf-8")) if AGENTCORE_STATE_PATH.exists() else {}
+    if existing.get("tools"):
+        state["tools"] = existing["tools"]
+    write_json(AGENTCORE_STATE_PATH, state)
+    report["tracing_post"] = _tracing_snapshot(session)
+    report["gateways"] = {k: {"status": v.get("status"), "targets": v.get("targets")} for k, v in state["gateways"].items()}
+    report["harnesses"] = {
+        k: {
+            "status": v.get("status"),
+            "version": v.get("version"),
+            "allowed_tools": v.get("allowed_tools"),
+            "memory": v.get("memory"),
+            "runtime_id_present": bool(v.get("runtime_id")),
+        }
+        for k, v in state["harnesses"].items()
+    }
+    report["completed_at"] = utc_now()
+    report["elapsed_seconds"] = round(time.time() - started, 1)
+    report["ok"] = True
+    write_json(PHASE3_ARTIFACTS / "agentcore_deploy_report.json", report)
+    print(f"AgentCore deploy completed in {report['elapsed_seconds']}s.")
+    print(f"Gateways: {sorted(state['gateways'])}; harnesses: {sorted(state['harnesses'])}")
+    print(f"State: {AGENTCORE_STATE_PATH}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

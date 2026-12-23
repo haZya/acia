@@ -141,6 +141,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--skip-publish", action="store_true")
     parser.add_argument("--skip-sync", action="store_true")
     parser.add_argument("--skip-context", action="store_true", help="skip Phase 2 Context provisioning")
+    parser.add_argument("--with-agentcore", action="store_true", help="also deploy the Phase 3 AgentCore project")
     args = parser.parse_args(argv)
 
     cfg = load_config("sources")
@@ -152,6 +153,8 @@ def main(argv: list[str] | None = None) -> int:
         print("  3. publish_snapshot.py --apply (raw/curated/KB S3 uploads, Iceberg tables, DynamoDB events)")
         print("  4. sync_kb.py --apply (ingestion jobs for both data sources + Retrieve smoke tests)")
         print("  5. context_provision.py --apply --stage all (Phase 2: ontology, connections, Agent Context, grounding, customization, instructions)")
+        if args.with_agentcore:
+            print("  6. agentcore_deploy.py --apply (Phase 3: AgentCore gateways, targets, harnesses)")
         print("Re-run with --apply after explicit approval. Budget cap: $50; run `make down` when idle.")
         return 0
 
@@ -226,6 +229,17 @@ def main(argv: list[str] | None = None) -> int:
         report["steps"]["context_provision"] = {"exit_code": rc}
         if rc != 0:
             raise RuntimeError("context_provision failed (see artifacts/context-state.json and artifacts/phase2/)")
+
+    if args.with_agentcore:
+        print("Deploying Phase 3 AgentCore project (gateways, targets, harnesses)...")
+        deploy = _import_script("agentcore_deploy")
+        ac_argv = ["--apply", "--region", args.region]
+        if args.profile:
+            ac_argv += ["--profile", args.profile]
+        rc = deploy.main(ac_argv)
+        report["steps"]["agentcore_deploy"] = {"exit_code": rc}
+        if rc != 0:
+            raise RuntimeError("agentcore_deploy failed (see artifacts/phase3/agentcore_deploy_report.json)")
 
     report["completed_at"] = utc_now()
     report["elapsed_seconds"] = round(time.time() - started, 1)

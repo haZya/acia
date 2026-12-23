@@ -1,6 +1,7 @@
-golden_set_version: 0.1-draft
-status: draft_phase1
-generated_at: '2026-12-21T12:56:20Z'
+golden_set_version: '1.0'
+status: frozen_phase3
+generated_at: '2026-12-22T21:26:17Z'
+frozen_at: '2026-12-22T21:26:17Z'
 snapshot_id: '2026-12-19'
 as_of: '2026-12-19'
 snapshot_manifest_hash: e8686dc5a505174804cd496cb9ef7d30707896c7b6524f7daf22c67b6e28cfd3
@@ -14,7 +15,7 @@ category_counts:
   segment_multi_hop: 6
   structured_financial: 6
   unstructured_narrative: 5
-golden_set_sha256: 5d6ea7c4f3dfc4fe11d9104d587a9b3df36e04ac08054493cac08caf73c4ce5d
+golden_set_sha256: be4e37468210ea3d39654717fa02d703c8485d95e7a911d030367c2946fab3a6
 sql_files:
 - A1.sql
 - A2.sql
@@ -126,7 +127,8 @@ sql_verification:
     ok: true
     row_count: 5
 notes:
-- 'Draft only: freeze after Phase 2 smoke runs; version bump required for factual corrections.'
+- 'Frozen v1.0 before Phase 3 evaluation: no question, assertion, numeric or ground-truth changes after Phase 2 smoke; factual
+  corrections require a version bump.'
 - Q4 2025 consolidated net sales and capex are derived as FY annual fact minus 9-month YTD fact (no standalone Q4 XBRL fact
   in companyfacts).
 - Point-in-time E1 filters filed_date <= cutoff before selecting the latest period; the global is_latest_for_period flag alone

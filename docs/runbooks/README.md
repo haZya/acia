@@ -4,6 +4,8 @@
   `make up` / `make down`, KB sync and cleanup.
 - [`phase2-context-semantic-layer.md`](phase2-context-semantic-layer.md) - ontology, Context
   provisioning stages, grounding review, customization, direct smoke and cleanup.
+- [`phase3-agentcore-evaluation.md`](phase3-agentcore-evaluation.md) - AgentCore gateways,
+  harnesses, pilot/full evaluation, scoring, reports and teardown.
 
 ## Permission gate
 

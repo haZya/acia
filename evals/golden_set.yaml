@@ -1,7 +1,7 @@
-# ACIA golden set - Phase 1 DRAFT (v0.1).
+# ACIA golden set - FROZEN v1.0 (Phase 3).
 # Numeric entries are computed from the frozen 2026-12-19 snapshot; narrative assertions
-# are drafted with citations and are finalized in Phase 2 before the Phase 3 freeze.
-# ACL items use logical roles/placeholders only; no real emails.
+# cite snapshot documents. Frozen unchanged after Phase 2 smoke runs; factual corrections
+# require a version bump. ACL items use logical roles/placeholders only; no real emails.
 - id: A1
   category: structured_financial
   core: true
