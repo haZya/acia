@@ -92,5 +92,6 @@ action. Scripts that mutate AWS default to a dry run and require `--apply`.
 - Optional features are off by default: Aurora (`ENABLE_AURORA=false`), hosted UI
   (`ENABLE_HOSTED_UI=false`; optional low-cost S3 + CloudFront OAC path for manual demos with
   approval), harness Memory, Context trace analysis, custom KMS keys, VPC-mode harness, COA,
-  AWS Greenlight (Phase 4b; only with a supported coding agent/host and approval), GitHub
+  AWS Greenlight (Phase 4b; not implemented; see
+  [`docs/greenlight-policy-authoring.md`](docs/greenlight-policy-authoring.md)), GitHub
   Actions and identity-provider changes.
