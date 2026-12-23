@@ -1,0 +1,21 @@
+# ACIA Phase 4 - Gateway policy manifest.
+# Statements live in adjacent *.cedar files with a <CONTEXT_GATEWAY_ARN> placeholder.
+# scripts/policy_provision.py renders the real gateway ARN at apply time (the AWS
+# service requires a specific gateway ARN in the resource scope; wildcards are rejected).
+policy_engine: context_policy
+gateway: corp-intel-context-gw
+policies:
+  - name: ContextRetrievalAllowlist
+    file: context_retrieval_allowlist.cedar
+    description: Permit only Context retrieval tools on the Context gateway
+    # Semantic validation flags intentional allowlist/forbid rules as overly
+    # permissive/restrictive; schema validation still runs with IGNORE_ALL_FINDINGS.
+    validation_mode: IGNORE_ALL_FINDINGS
+    enforcement_mode: ACTIVE
+  - name: ContextAdminForbid
+    file: context_admin_forbid.cedar
+    description: Explicitly forbid Context curation/admin and non-retrieval tools on the Context gateway
+    # Semantic validation flags intentional allowlist/forbid rules as overly
+    # permissive/restrictive; schema validation still runs with IGNORE_ALL_FINDINGS.
+    validation_mode: IGNORE_ALL_FINDINGS
+    enforcement_mode: ACTIVE

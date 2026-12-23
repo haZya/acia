@@ -406,6 +406,7 @@ class FakeContextClient:
             "name": kw["name"],
             "description": kw.get("description", ""),
             "connectionMappings": copy.deepcopy(kw["connectionMappings"]),
+            "trustedIdentitySources": copy.deepcopy(kw.get("trustedIdentitySources") or []),
             "status": "ACTIVE",
             "arn": f"arn:aws:context:us-east-1:111122223333:agent-context/{ac_id}",
             "mcpServerUrl": None,
@@ -418,6 +419,8 @@ class FakeContextClient:
         ac = self.agent_contexts[ac_id]
         if "connectionMappings" in kw:
             ac["connectionMappings"] = copy.deepcopy(kw["connectionMappings"])
+        if "trustedIdentitySources" in kw:
+            ac["trustedIdentitySources"] = copy.deepcopy(kw["trustedIdentitySources"])
         ac["status"] = "ACTIVE"
         return {"id": ac_id, **ac}
 
@@ -739,6 +742,31 @@ def test_optional_curation_policy_holds_and_accepts_instruction_change(tmp_path:
     assert inst["verified"] is True
     assert "accept_curation_proposal" in client.calls
     client.create_change_set = orig_create
+
+
+def test_agent_context_trusted_identity_sources(tmp_path: Path):
+    client = FakeContextClient()
+    identity_arn = "arn:aws:identitystore::111122223333:identitystore/d-example123"
+    p = _provisioner(client, tmp_path, trusted_identity_store_arn=identity_arn)
+    p.stage_ontology(); p.stage_connections()
+    ac = p.stage_agent_context()
+    assert ac["trusted_identity_source_present"] is True
+    assert ac["trusted_identity_source_count"] == 1
+    stored = client.agent_contexts[ac["id"]]
+    assert stored["trustedIdentitySources"] == [{"identityStoreArn": identity_arn}]
+    # A second run with the same identity source reuses the Agent Context (no extra update).
+    updates_before = client.calls.count("update_agent_context")
+    p2 = _provisioner(client, tmp_path, trusted_identity_store_arn=identity_arn)
+    ac2 = p2.stage_agent_context()
+    assert ac2["id"] == ac["id"]
+    assert client.calls.count("update_agent_context") == updates_before
+    # Missing trusted identity source on an existing Agent Context triggers one update.
+    stored["trustedIdentitySources"] = []
+    p3 = _provisioner(client, tmp_path, trusted_identity_store_arn=identity_arn)
+    ac3 = p3.stage_agent_context()
+    assert ac3["id"] == ac["id"]
+    assert client.calls.count("update_agent_context") == updates_before + 1
+    assert stored["trustedIdentitySources"] == [{"identityStoreArn": identity_arn}]
 
 
 def test_run_all_with_no_grounding_proposals(tmp_path: Path):

@@ -1,8 +1,9 @@
 # Amazon Corporate Intelligence Assistant — operator entrypoints.
 # All paths are relative to acia/. GNU make is expected (use WSL/Git Bash on Windows).
 #
-# Permission gate: `up`, `down`, `publish`, `sync-kb`, `context`, `agentcore-*`,
-# `eval`, `agentcore-eval`, `tracing-on` and `tracing-off` mutate/spend on AWS.
+# Permission gate: `up`, `down`, `publish`, `sync-kb`, `context`, `identity`,
+# `agentcore-*`, `eval`, `agentcore-eval`, `acl-matrix`, `lf`, `lf-probe`, `policy`, `policy-verify`,
+# `tracing-on` and `tracing-off` mutate/spend on AWS.
 # Run them only with explicit approval for that action. `make snapshot` is
 # local/network only (no AWS writes).
 
@@ -12,7 +13,7 @@ PY := $(UV) run python
 PYTEST := $(UV) run pytest
 REGION ?= us-east-1
 PROFILE ?=
-ACIA_PHASE ?= 3
+ACIA_PHASE ?= 4
 STAGE ?= all
 ARMS ?= all
 CQS ?= core
@@ -20,6 +21,10 @@ REPEAT ?= 1
 RUN_ID ?=
 MODEL ?=
 EVAL_LABEL ?=
+ANALYST_PROFILE ?=
+LEAD_PROFILE ?=
+GATEWAY_MODE ?=
+EXPECT_MODE ?=
 export ACIA_PHASE
 
 # Optional flags (all OFF by default per plan)
@@ -29,6 +34,7 @@ export ENABLE_AURORA ENABLE_HOSTED_UI
 
 .PHONY: help test hygiene synth phase0-checks up down snapshot snapshot-plan snapshot-fetch \
         snapshot-build publish sync-kb context context-import context-inspect context-smoke context-status \
+        identity acl-matrix lf lf-probe policy policy-verify \
         agentcore-deploy agentcore-status agentcore-refresh agentcore-discover agentcore-eval \
         eval score report tracing-on tracing-off tracing-status demo web-deploy clean
 
@@ -51,7 +57,13 @@ help:
 	@echo "  make context-inspect List pending grounding proposals and write artifacts/phase2/grounding_proposals.json (read-only; approval)"
 	@echo "  make context-smoke   Run direct Context smoke on the 12 core CQs (paid retrieval; approval)"
 	@echo "  make context-status  Show local context-state.json summary (no AWS calls)"
-	@echo "  make agentcore-deploy   Deploy AgentCore gateways/harnesses (requires approval)"
+	@echo "  make identity      Apply/verify KB identity-aware retrieval settings (Phase 4; requires approval)"
+	@echo "  make acl-matrix    Run G1-G3 KB+Context ACL matrix with local role profiles (paid; approval)"
+	@echo "  make lf            Provision optional Lake Formation for S3 Tables (setup + grants; approval)"
+	@echo "  make lf-probe      Run direct Context ExecuteSql LF ACL probe for analyst/lead/baseline (paid; approval)"
+	@echo "  make policy        Provision Gateway policy engine policies (GATEWAY_MODE=LOG_ONLY|ENFORCE optional; approval)"
+	@echo "  make policy-verify Verify Gateway policy enforcement with direct MCP calls (EXPECT_MODE optional; approval)"
+	@echo "  make agentcore-deploy   Deploy AgentCore gateways/harnesses + policies (requires approval)"
 	@echo "  make agentcore-status   Show local AgentCore inputs/state summary (no AWS calls)"
 	@echo "  make agentcore-refresh  Refresh artifacts/agentcore-state.json (read-only AWS)"
 	@echo "  make agentcore-discover Discover gateway tools + smoke gateway retrieval (approval)"
@@ -129,6 +141,35 @@ context-smoke:
 
 context-status:
 	$(PY) scripts/context_provision.py --stage status
+
+# --- Phase 4 identity, ACL matrix and Gateway policy (approval required) ----
+identity:
+	$(PY) scripts/identity_provision.py --apply --stage all --region $(REGION) $(if $(PROFILE),--profile $(PROFILE),)
+
+acl-matrix:
+	$(PY) scripts/acl_matrix.py --apply --region $(REGION) \
+		$(if $(ANALYST_PROFILE),--analyst-profile $(ANALYST_PROFILE),) \
+		$(if $(LEAD_PROFILE),--lead-profile $(LEAD_PROFILE),) \
+		$(if $(SKIP_CONTEXT),--skip-context,)
+
+lf:
+	$(PY) scripts/lf_provision.py --apply --stage all --region $(REGION) $(if $(PROFILE),--profile $(PROFILE),) \
+		$(if $(IDC_PROFILE),--idc-profile $(IDC_PROFILE),)
+
+lf-probe:
+	$(PY) scripts/lf_acl_matrix.py --apply --region $(REGION) \
+		$(if $(ANALYST_PROFILE),--analyst-profile $(ANALYST_PROFILE),) \
+		$(if $(LEAD_PROFILE),--lead-profile $(LEAD_PROFILE),) \
+		$(if $(BASELINE_PROFILE),--baseline-profile $(BASELINE_PROFILE),) \
+		$(if $(SKIP_BASELINE),--skip-baseline,)
+
+policy:
+	$(PY) scripts/policy_provision.py --apply --region $(REGION) $(if $(PROFILE),--profile $(PROFILE),) \
+		$(if $(GATEWAY_MODE),--gateway-mode $(GATEWAY_MODE),)
+
+policy-verify:
+	$(PY) scripts/policy_verify.py --apply --region $(REGION) $(if $(PROFILE),--profile $(PROFILE),) \
+		$(if $(EXPECT_MODE),--expect-mode $(EXPECT_MODE),) --include-metrics
 
 agentcore-deploy:
 	$(PY) scripts/agentcore_deploy.py --apply --region $(REGION) $(if $(PROFILE),--profile $(PROFILE),)

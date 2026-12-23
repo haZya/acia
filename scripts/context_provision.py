@@ -70,6 +70,12 @@ from common import (
     write_json,
     write_text,
 )
+from identity_config import (
+    identity_sources_match,
+    resolve_identity_store_arn,
+    trusted_identity_sources,
+    validate_identity_store_arn,
+)
 
 ONTOLOGY_PATH = PROJECT_ROOT / "ontology" / "corporate-intelligence.ttl"
 CONTEXT_DIR = PROJECT_ROOT / "context"
@@ -802,11 +808,15 @@ class ContextProvisioner:
         hold_direct_changes: bool = False,
         reload_ontology: bool = False,
         glue_client=None,
+        trusted_identity_store_arn: str | None = None,
     ):
         self.client = client
         self.glue_client = glue_client
         self.region = region
         self.outputs = outputs
+        self.trusted_identity_store_arn = (
+            validate_identity_store_arn(trusted_identity_store_arn) if trusted_identity_store_arn else None
+        )
         self.state_path = state_path
         self.ids_path = ids_path
         self.grounding_artifact = grounding_artifact
@@ -845,6 +855,10 @@ class ContextProvisioner:
         if not self.apply:
             self.log(stage, "DRY RUN - would " + "; ".join(actions))
             return
+
+    def _trusted_sources_kwargs(self) -> dict[str, Any]:
+        sources = trusted_identity_sources(self.trusted_identity_store_arn)
+        return {"trustedIdentitySources": sources} if sources else {}
 
     # -- stage: ontology ----------------------------------------------------
     def _find_ontology_by_name(self, name: str) -> dict[str, Any] | None:
@@ -1225,6 +1239,7 @@ class ContextProvisioner:
         resolved = self._resolve_ids_for_agent_context()
         mappings = self.build_mappings(resolved["ontology_id"], resolved["connections"], include_custom=True)
         bootstrap_mappings = self.build_mappings(resolved["ontology_id"], resolved["connections"], include_custom=False)
+        identity_kwargs = self._trusted_sources_kwargs()
         existing = self._find_agent_context()
         if existing is None:
             previous_ac_id = (self.state.get("agent_context") or {}).get("id")
@@ -1233,6 +1248,7 @@ class ContextProvisioner:
                 description=AGENT_CONTEXT_DESCRIPTION,
                 connectionMappings=bootstrap_mappings,
                 tags=TAGS,
+                **identity_kwargs,
             )
             ac_id = resp["id"]
             if previous_ac_id != ac_id:
@@ -1249,6 +1265,7 @@ class ContextProvisioner:
                 name=AGENT_CONTEXT_NAME,
                 description=AGENT_CONTEXT_DESCRIPTION,
                 connectionMappings=mappings,
+                **identity_kwargs,
             )
             ac = self._wait_agent_context_active(ac_id)
             self.log(stage, f"added custom ontology to KB mapping on {AGENT_CONTEXT_NAME} status={ac.get('status')}")
@@ -1259,6 +1276,10 @@ class ContextProvisioner:
                 ac = self._wait_agent_context_active(ac_id)
             if ac.get("status") == "FAILED":
                 raise RuntimeError(f"agent context {AGENT_CONTEXT_NAME} exists in FAILED state; delete it before continuing")
+            identity_ok = (not identity_kwargs) or identity_sources_match(
+                ac.get("trustedIdentitySources"), identity_kwargs.get("trustedIdentitySources", [])
+            )
+            mappings_ok = mappings_match(ac.get("connectionMappings") or [], mappings, resolved["ontology_id"])
             if self.reload_ontology:
                 # Remove the custom ontology, then re-add it after tables are present so the
                 # service reloads the ontology and runs grounding against the ingested tables.
@@ -1268,6 +1289,7 @@ class ContextProvisioner:
                     name=AGENT_CONTEXT_NAME,
                     description=AGENT_CONTEXT_DESCRIPTION,
                     connectionMappings=bootstrap_mappings,
+                    **identity_kwargs,
                 )
                 self._wait_agent_context_active(ac_id)
                 self.client.update_agent_context(
@@ -1275,30 +1297,41 @@ class ContextProvisioner:
                     name=AGENT_CONTEXT_NAME,
                     description=AGENT_CONTEXT_DESCRIPTION,
                     connectionMappings=mappings,
+                    **identity_kwargs,
                 )
                 ac = self._wait_agent_context_active(ac_id)
                 self.state["grounding"] = {"agent_context_id": ac_id, "decisions": []}
                 self.log(stage, f"reloaded custom ontology mapping on {AGENT_CONTEXT_NAME} status={ac.get('status')}")
-            elif mappings_match(ac.get("connectionMappings") or [], mappings, resolved["ontology_id"]):
+            elif mappings_ok and identity_ok:
                 self.log(stage, f"reused {AGENT_CONTEXT_NAME} status={ac.get('status')}")
             else:
                 # Wait for tables before (re)loading the custom ontology so grounding
                 # sees them; then update to the full mapping.
-                self._wait_for_structured_tables(ac_id)
+                if not mappings_ok:
+                    self._wait_for_structured_tables(ac_id)
                 self.client.update_agent_context(
                     agentContextId=ac_id,
                     name=AGENT_CONTEXT_NAME,
                     description=AGENT_CONTEXT_DESCRIPTION,
                     connectionMappings=mappings,
+                    **identity_kwargs,
                 )
                 ac = self._wait_agent_context_active(ac_id)
-                self.log(stage, f"updated mappings on {AGENT_CONTEXT_NAME} status={ac.get('status')}")
+                what = []
+                if not identity_ok:
+                    what.append("trusted identity sources")
+                if not mappings_ok:
+                    what.append("mappings")
+                self.log(stage, f"updated {' + '.join(what) or 'agent context'} on {AGENT_CONTEXT_NAME} status={ac.get('status')}")
+        trusted_sources = ac.get("trustedIdentitySources") or []
         info = {
             "id": ac.get("id") or ac_id,
             "arn": ac.get("arn"),
             "name": AGENT_CONTEXT_NAME,
             "status": ac.get("status"),
             "mcpServerUrl": ac.get("mcpServerUrl"),
+            "trusted_identity_source_count": len(trusted_sources),
+            "trusted_identity_source_present": bool(trusted_sources),
             "mappings_summary": {
                 key: [normalize_ontology_token(o["ontologyId"], resolved["ontology_id"]) for o in m["ontologyMappings"]]
                 for key, m in zip(("s3tables", "dynamodb", "kb"), mappings)
@@ -1309,7 +1342,15 @@ class ContextProvisioner:
         }
         self.state["agent_context"] = info
         self._save()
-        self._record_step("agent_context", {"ok": True, "id": info["id"], "status": info["status"]})
+        self._record_step(
+            "agent_context",
+            {
+                "ok": True,
+                "id": info["id"],
+                "status": info["status"],
+                "trusted_identity_source_count": info["trusted_identity_source_count"],
+            },
+        )
         return info
 
     # -- tasks --------------------------------------------------------------
@@ -2129,7 +2170,10 @@ def _print_status(state: dict[str, Any]) -> None:
             k: {kk: v.get(kk) for kk in ("id", "name", "status", "scope_mode")}
             for k, v in (state.get("connections") or {}).items()
         },
-        "agent_context": {k: (state.get("agent_context") or {}).get(k) for k in ("id", "name", "status")},
+        "agent_context": {
+            k: (state.get("agent_context") or {}).get(k)
+            for k in ("id", "name", "status", "trusted_identity_source_count", "trusted_identity_source_present")
+        },
         "tasks": {
             k: {kk: v.get(kk) for kk in ("id", "type", "status", "statusReasonCode")}
             for k, v in (state.get("tasks") or {}).items()
@@ -2156,6 +2200,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--reload-ontology", action="store_true", help="agent-context stage: toggle the custom ontology mapping to reload it and trigger grounding")
     parser.add_argument("--table-ingest-timeout", type=float, default=900.0, help="seconds to wait for structured table metadata before loading custom ontology")
     parser.add_argument("--s3tables-scope", default="catalog", choices=["catalog", "database", "none"], help="S3 Tables connection scope mode (with automatic fallback)")
+    parser.add_argument("--identity-store-arn", default=None, help="override trusted IAM Identity Center identity store ARN (otherwise env/local config or read-only discovery)")
     parser.add_argument("--region", default="us-east-1")
     parser.add_argument("--profile", default=None)
     parser.add_argument("--grounding-timeout", type=float, default=900.0)
@@ -2205,6 +2250,14 @@ def main(argv: list[str] | None = None) -> int:
         print("context_provision: DRY RUN - no AWS calls performed.")
         print(f"  stage: {args.stage}; connections: {', '.join(names)}")
         print("  steps: ontology -> connections -> agent-context -> grounding -> customization -> [curation-policy] -> instructions")
+        if args.stage in ("agent-context", "all"):
+            offline_arn = args.identity_store_arn or resolve_identity_store_arn(
+                region=args.region, profile=args.profile, offline=True
+            )
+            print(
+                "  trusted identity sources: "
+                + ("configured (value hidden)" if offline_arn else "auto-discover via sso-admin ListInstances at --apply (if available)")
+            )
         print("  validation (local): ontology TTL, retrieval instructions length/rules, query examples render; run pytest + scripts/context_provision.py --apply after approval")
         return 0
 
@@ -2217,6 +2270,21 @@ def main(argv: list[str] | None = None) -> int:
     glue_client = None
     if args.stage in ("connections", "all"):
         glue_client = make_boto3_session(args.region, args.profile).client("glue")
+    trusted_identity_store_arn = None
+    if args.stage in ("agent-context", "all"):
+        if args.identity_store_arn:
+            trusted_identity_store_arn = validate_identity_store_arn(args.identity_store_arn)
+        else:
+            trusted_identity_store_arn = resolve_identity_store_arn(
+                region=args.region, profile=args.profile, required=False
+            )
+        if trusted_identity_store_arn:
+            print("Context trusted identity source configured (identity store ARN hidden).")
+        else:
+            print(
+                "WARNING: no IAM Identity Center identity store ARN resolved; Agent Context will trust "
+                "same-account identity sources only (set ACIA_IDENTITY_STORE_ARN or local config for Phase 4)."
+            )
     provisioner = ContextProvisioner(
         client,
         region=args.region,
@@ -2231,6 +2299,7 @@ def main(argv: list[str] | None = None) -> int:
         reload_ontology=args.reload_ontology,
         table_ingest_timeout=args.table_ingest_timeout,
         glue_client=glue_client,
+        trusted_identity_store_arn=trusted_identity_store_arn,
     )
     try:
         if args.stage == "grounding" and args.import_only:

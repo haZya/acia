@@ -329,6 +329,11 @@ def verify_clean(session, region: str) -> dict[str, Any]:
         lambda: [h.get("harnessName") for h in control.list_harnesses().get("harnesses", []) if str(h.get("harnessName", "")).startswith("CorpIntelAssistant_")],
         [],
     )
+    agentcore_policy_engines = safe(
+        "agentcore-control",
+        lambda: [e.get("name") for e in control.list_policy_engines().get("policyEngines", []) if str(e.get("name", "")).startswith("CorpIntelAssistant_")],
+        [],
+    )
     agentcore_stack_present = False
     try:
         st = cfn.describe_stacks(StackName=AGENTCORE_STACK_NAME).get("Stacks", [])
@@ -351,13 +356,14 @@ def verify_clean(session, region: str) -> dict[str, Any]:
         "knowledge_bases": [k.get("name") for k in kbs],
         "agentcore_gateways": agentcore_gateways,
         "agentcore_harnesses": agentcore_harnesses,
+        "agentcore_policy_engines": agentcore_policy_engines,
         "agentcore_stack_present": agentcore_stack_present,
         "context_agent_contexts": context_info.get("context_agent_contexts", []),
         "context_connections": context_info.get("context_connections", []),
         "context_ontologies": context_info.get("context_ontologies", []),
         "context_curation_policies": context_info.get("context_curation_policies", []),
         "verification_errors": errors,
-        "clean": not any([buckets, table_buckets, tables, connections, glue_databases, roles, kbs, agentcore_gateways, agentcore_harnesses, agentcore_stack_present])
+        "clean": not any([buckets, table_buckets, tables, connections, glue_databases, roles, kbs, agentcore_gateways, agentcore_harnesses, agentcore_policy_engines, agentcore_stack_present])
         and bool(context_info.get("context_clean")),
     }
 
@@ -444,9 +450,10 @@ def main(argv: list[str] | None = None) -> int:
 
     if not args.apply:
         print("DRY RUN: ACIA teardown sequence (no AWS calls):")
-        print("  0. delete AgentCore CDK stack (gateways/harnesses) and PoC-owned harness runtime + evaluation log groups")
+        print("  0. delete Phase 4 Gateway policy policies, then delete AgentCore CDK stack (gateways/harnesses/policy engine) and PoC-owned harness runtime + evaluation log groups")
         print("  1. delete ACIA-owned Context resources (Agent Context, curation policy, connections, custom ontologies) and wait")
         print("  2. empty versioned raw and KB S3 buckets (all versions/delete markers)")
+        print("  2b. Lake Formation cleanup (if configured): revoke demo grants, restore IAM catalog defaults, deregister S3 Tables location")
         print("  3. delete Iceberg tables in S3 Tables namespace corp_intel")
         print("  4. cdk destroy corp-intel-poc-data and wait for DELETE_COMPLETE")
         print("  5. delete PoC-created Glue s3tablescatalog federated catalog (if recorded)")
@@ -467,6 +474,19 @@ def main(argv: list[str] | None = None) -> int:
 
     # 0. AgentCore stack + harness/eval log groups first (harnesses/gateways).
     if not args.skip_agentcore:
+        print("Deleting Phase 4 Gateway policy policies before AgentCore stack teardown...")
+        try:
+            from policy_provision import main as policy_main
+
+            pol_argv = ["--apply", "--delete", "--only-managed", "--region", args.region]
+            if args.profile:
+                pol_argv += ["--profile", args.profile]
+            policy_rc = policy_main(pol_argv)
+            report["steps"]["policy_cleanup"] = {"exit_code": policy_rc}
+        except Exception as exc:  # noqa: BLE001
+            code = getattr(exc, "response", {}).get("Error", {}).get("Code", type(exc).__name__)
+            report["steps"]["policy_cleanup"] = {"error": str(code), "ok": False}
+            print(f"Policy cleanup warning: {code}")
         print("Deleting AgentCore stack and PoC-owned AgentCore log groups...")
         agentcore_cleanup = cleanup_agentcore(session)
         report["steps"]["agentcore_cleanup"] = agentcore_cleanup
@@ -510,6 +530,16 @@ def main(argv: list[str] | None = None) -> int:
             raise
 
     s3 = session.client("s3")
+    # Clean up the optional Phase 4 Lake Formation spike while the table bucket and
+    # catalog still exist: revoke user grants, restore IAM catalog defaults and
+    # deregister the S3 Tables location before S3 Tables objects and the stack go.
+    from lf_provision import cleanup_lf
+
+    lf_cleanup = cleanup_lf(
+        session, args.region, outputs=outputs or None, log=lambda msg: print("  " + msg)
+    )
+    report["steps"]["lf_cleanup"] = lf_cleanup
+    print(f"Lake Formation cleanup: action={lf_cleanup.get('action')} ok={lf_cleanup.get('ok')}")
     for key in ("RawBucketName", "KbBucketName"):
         bucket = outputs.get(key)
         if bucket:
@@ -586,6 +616,7 @@ def main(argv: list[str] | None = None) -> int:
         and tracing["exit_code"] == 0
         and s3tables_catalog_cleanup.get("ok", True)
         and glue_post.get("ok", True)
+        and lf_cleanup.get("ok", True)
         and (report["steps"].get("agentcore_cleanup", {}) or {}).get("ok", True)
     )
     PHASE1_ARTIFACTS.mkdir(parents=True, exist_ok=True)

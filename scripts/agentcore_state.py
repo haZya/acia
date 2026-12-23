@@ -41,6 +41,7 @@ STACK_NAME = f"AgentCore-{PROJECT_NAME}-{TARGET_NAME}"
 
 GATEWAY_LOGICAL_NAMES = ("corp-intel-kb-gw", "corp-intel-context-gw")
 HARNESS_LOGICAL_NAMES = ("model_only", "kb_only", "context_on")
+POLICY_ENGINE_LOGICAL_NAMES = ("context_policy",)
 
 # Expected gateway-exposed tool names (verified by scripts/agentcore_discover.py
 # against the live tools/list response before harness smoke/eval runs).
@@ -66,6 +67,10 @@ def physical_gateway_name(logical_name: str, project_name: str = PROJECT_NAME, t
 
 
 def physical_harness_name(logical_name: str, project_name: str = PROJECT_NAME, target_name: str = TARGET_NAME) -> str:
+    return f"{project_name}_{target_name}_{logical_name}"
+
+
+def physical_policy_engine_name(logical_name: str, project_name: str = PROJECT_NAME, target_name: str = TARGET_NAME) -> str:
     return f"{project_name}_{target_name}_{logical_name}"
 
 
@@ -135,14 +140,14 @@ def harness_runtime_info(harness_detail: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _list_all(fn, key: str) -> list[dict[str, Any]]:
+def _list_all(fn, key: str, **kwargs: Any) -> list[dict[str, Any]]:
     items: list[dict[str, Any]] = []
     token = None
     while True:
-        kwargs: dict[str, Any] = {"maxResults": 100}
+        kwargs_page: dict[str, Any] = dict(kwargs)
         if token:
-            kwargs["nextToken"] = token
-        resp = fn(**kwargs)
+            kwargs_page["nextToken"] = token
+        resp = fn(**kwargs_page)
         items.extend(resp.get(key, []) or [])
         token = resp.get("nextToken")
         if not token:
@@ -196,6 +201,7 @@ def fetch_agentcore_state(
             "status": detail.get("status"),
             "role_arn": detail.get("roleArn"),
             "authorizer_type": detail.get("authorizerType"),
+            "policy_engine_configuration": detail.get("policyEngineConfiguration") or {},
             "targets": {
                 t.get("name"): {"id": t.get("targetId"), "status": t.get("status"), "type": t.get("targetType")}
                 for t in targets
@@ -227,6 +233,33 @@ def fetch_agentcore_state(
             **runtime,
         }
 
+    policy_engines: dict[str, Any] = {}
+    listed_engines = _list_all(control.list_policy_engines, "policyEngines", maxResults=100)
+    for logical in POLICY_ENGINE_LOGICAL_NAMES:
+        physical = physical_policy_engine_name(logical, project_name, target_name)
+        item = next((e for e in listed_engines if e.get("name") == physical), None)
+        if not item:
+            continue
+        detail = control.get_policy_engine(policyEngineId=item["policyEngineId"])
+        policies = _list_all(
+            lambda **kw: control.list_policies(policyEngineId=item["policyEngineId"], **kw),
+            "policies",
+        )
+        policy_engines[logical] = {
+            "id": detail.get("policyEngineId") or item["policyEngineId"],
+            "arn": detail.get("policyEngineArn") or item.get("policyEngineArn"),
+            "name": detail.get("name") or physical,
+            "status": detail.get("status"),
+            "policies": {
+                p.get("name"): {
+                    "id": p.get("policyId"),
+                    "status": p.get("status"),
+                    "enforcement_mode": p.get("enforcementMode"),
+                }
+                for p in policies
+            },
+        }
+
     return {
         "stack_name": stack_name,
         "stack_status": stack_status,
@@ -237,6 +270,7 @@ def fetch_agentcore_state(
         "outputs": outputs,
         "gateways": gateways,
         "harnesses": harnesses,
+        "policy_engines": policy_engines,
     }
 
 
@@ -249,7 +283,7 @@ def refresh_agentcore_state(
     session = make_boto3_session(region, profile)
     state = fetch_agentcore_state(session, region=region)
     existing = _load_json(state_path)
-    # Preserve tool discovery results across refreshes.
+    # Preserve tool discovery results across refreshes; policy engine state is refreshed live.
     if existing.get("tools"):
         state["tools"] = existing["tools"]
     write_json(state_path, state)

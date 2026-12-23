@@ -37,6 +37,30 @@ function readYamlScalar(filePath: string, key: string): string | undefined {
   }
 }
 
+function resolvePolicyMode(agentCoreJson: unknown): Record<string, unknown> {
+  if (typeof agentCoreJson !== 'object' || agentCoreJson === null) {
+    return {};
+  }
+  const spec = agentCoreJson as Record<string, unknown>;
+  const mode = process.env.ACIA_POLICY_MODE;
+  if (!mode) {
+    return spec;
+  }
+  if (mode !== 'LOG_ONLY' && mode !== 'ENFORCE') {
+    throw new Error('ACIA_POLICY_MODE must be LOG_ONLY or ENFORCE');
+  }
+  const gateways = Array.isArray(spec.agentCoreGateways)
+    ? (spec.agentCoreGateways as Record<string, unknown>[])
+    : [];
+  return {
+    ...spec,
+    agentCoreGateways: gateways.map(gateway => {
+      const config = gateway.policyEngineConfiguration as Record<string, unknown> | undefined;
+      return config ? { ...gateway, policyEngineConfiguration: { ...config, mode } } : gateway;
+    }),
+  };
+}
+
 function resolveAciaRuntimeConfig(projectRoot: string): AciaRuntimeConfig {
   // projectRoot is acia/assistant; acia root is its parent.
   const aciaRoot = path.resolve(projectRoot, '..');
@@ -131,7 +155,7 @@ try {
     targets: project.targets,
     deployedState: project.deployedState,
   })) {
-    const application = transformAgentCoreJson(substituteKbId(project.agentCoreJson, acia.kbId), {
+    const application = transformAgentCoreJson(resolvePolicyMode(substituteKbId(project.agentCoreJson, acia.kbId)), {
       projectRoot: project.projectRoot,
       credentials: stack.credentials,
       target: stack.target,

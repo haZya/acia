@@ -96,7 +96,7 @@ cost metrics and merges AgentCore judge scores (`Builtin.Correctness`,
 `Builtin.GoalSuccessRate`, `Builtin.Faithfulness`, `Builtin.Helpfulness`; optional
 `ToolSelectionAccuracy`/`ToolParameterAccuracy` via `--include-tool-evaluators`). Forbidden-claim
 and leakage rules live in `evals/forbidden_claim_rules.yaml`. `scripts/report.py` evaluates the
-pre-registered thresholds from `plan/06-evaluation-plan.md` section 9 against the run summary.
+pre-registered decision thresholds against the run summary.
 
 ## 5. Teardown
 

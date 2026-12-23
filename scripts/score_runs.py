@@ -928,7 +928,7 @@ def build_summary(
         if "model" in arms and "context" in arms:
             paired[field]["A_to_C"] = paired_comparison(scored, "model", "context", field=field)
 
-    # Threshold inputs (pre-registered in plan/06 section 9).
+    # Threshold inputs (pre-registered).
     targeted_categories = {"segment_multi_hop", "hybrid_cross_source", "events_temporal", "definitions_rules"}
     narrative_categories = {"unstructured_narrative"}
     threshold_inputs: dict[str, Any] = {}

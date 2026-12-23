@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Validate the frozen snapshot, curated tables and KB documents.
 
-Runs all invariants from plan/03 §7 and writes:
+Runs snapshot validation invariants and writes:
   artifacts/phase1/data_quality_report.md
   artifacts/phase1/data_quality_report.json
   artifacts/phase1/manifest_hash.txt

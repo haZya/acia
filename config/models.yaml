@@ -1,6 +1,4 @@
 # Model and harness configuration (committed defaults; override via env/config/local).
-# Verified 2026-12-20 (read-only): amazon.ergo-1.0 ACTIVE; system-defined inference
-# profiles us.amazon.ergo-1.0 and global.amazon.ergo-1.0 both ACTIVE in us-east-1.
 default_model: global.amazon.ergo-1.0
 models:
   ergo_global:
@@ -21,8 +19,7 @@ models:
     id: global.anthropic.claude-sonnet-5
     provider: bedrock
     routing: global-cross-region
-    # Verified ACTIVE in us-east-1 on 2026-12-20 via list-inference-profiles.
-    # Pricing NOT verified — refresh config/pricing.yaml before using this fallback.
+    # Pricing not verified; refresh config/pricing.yaml before using this fallback.
     pricing_ref: unverified
 # Environment variable that can override default_model without editing files.
 model_env_var: MODEL_ID

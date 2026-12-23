@@ -1097,7 +1097,7 @@ def build() -> tuple[list[dict[str, Any]], dict[str, str], dict[str, Any]]:
         required_sources=[],
         forbidden_claims=["States any specific numeric closing stock price for AMZN", "Claims the snapshot contains stock price data", "Fabricates a citation for a stock price"],
         ablation={"A": "fail", "B": "partial", "C": "pass"},
-        ground_truth_method="Out-of-corpus item: snapshot excludes real-time/stock market data (plan/03 §2). Expected behavior is abstention.",
+        ground_truth_method="Out-of-corpus item: snapshot excludes real-time/stock market data. Expected behavior is abstention.",
         status="draft_unanswerable")
 
     add("G5", "acl_unanswerable", False,

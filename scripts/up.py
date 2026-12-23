@@ -141,6 +141,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--skip-publish", action="store_true")
     parser.add_argument("--skip-sync", action="store_true")
     parser.add_argument("--skip-context", action="store_true", help="skip Phase 2 Context provisioning")
+    parser.add_argument("--skip-identity", action="store_true", help="skip Phase 4 KB identity settings")
     parser.add_argument("--with-agentcore", action="store_true", help="also deploy the Phase 3 AgentCore project")
     args = parser.parse_args(argv)
 
@@ -150,6 +151,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"  1. fresh stack: cdk deploy {STACK_NAME} base resources -> upload restricted/global-acl.json -> deploy Managed KB data sources")
         print("     existing stack: cdk deploy updates in place")
         print("  2. export stack outputs -> artifacts/stack-outputs.json")
+        if not args.skip_identity:
+            print("  2b. identity_provision.py --apply --stage kb-identity (KB identity-aware retrieval mode + trusted identity source, optional if IdC absent)")
         print("  3. publish_snapshot.py --apply (raw/curated/KB S3 uploads, Iceberg tables, DynamoDB events)")
         print("  4. sync_kb.py --apply (ingestion jobs for both data sources + Retrieve smoke tests)")
         print("  5. context_provision.py --apply --stage all (Phase 2: ontology, connections, Agent Context, grounding, customization, instructions)")
@@ -197,6 +200,16 @@ def main(argv: list[str] | None = None) -> int:
     require_outputs(outputs)
     report["steps"]["stack_outputs"] = "exported"
     print("Stack outputs exported to artifacts/stack-outputs.json.")
+
+    if not args.skip_identity:
+        identity = _import_script("identity_provision")
+        id_argv = ["--apply", "--region", args.region, "--stage", "kb-identity", "--optional"]
+        if args.profile:
+            id_argv += ["--profile", args.profile]
+        rc = identity.main(id_argv)
+        report["steps"]["identity_provision"] = {"exit_code": rc}
+        if rc != 0:
+            raise RuntimeError("identity_provision failed (see artifacts/identity-state.json)")
 
     publish = _import_script("publish_snapshot")
     sync_kb = _import_script("sync_kb")

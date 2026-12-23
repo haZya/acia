@@ -80,6 +80,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--profile", default=None)
     parser.add_argument("--target", default="default")
     parser.add_argument("--timeout-seconds", type=int, default=2400)
+    parser.add_argument("--skip-policies", action="store_true", help="do not provision Phase 4 Gateway policy engine policies after deploy")
     args = parser.parse_args(argv)
 
     if not args.apply:
@@ -89,6 +90,8 @@ def main(argv: list[str] | None = None) -> int:
         print("  3. set local AgentCore CLI config transactionSearch=false (keeps tracing under toggle_tracing.py control)")
         print(f"  4. agentcore deploy --yes --target {args.target} --region {args.region} (stack {STACK_NAME})")
         print("  5. refresh artifacts/agentcore-state.json and record tracing pre/post")
+        if not args.skip_policies:
+            print("  6. policy_provision.py --apply (render assistant/policies/*.cedar with deployed gateway ARN; create/update policies)")
         print("Re-run with --apply after explicit approval.")
         return 0
 
@@ -150,7 +153,6 @@ def main(argv: list[str] | None = None) -> int:
     if existing.get("tools"):
         state["tools"] = existing["tools"]
     write_json(AGENTCORE_STATE_PATH, state)
-    report["tracing_post"] = _tracing_snapshot(session)
     report["gateways"] = {k: {"status": v.get("status"), "targets": v.get("targets")} for k, v in state["gateways"].items()}
     report["harnesses"] = {
         k: {
@@ -162,6 +164,26 @@ def main(argv: list[str] | None = None) -> int:
         }
         for k, v in state["harnesses"].items()
     }
+    if not args.skip_policies:
+        print("Provisioning Phase 4 Gateway policy engine policies...")
+        from policy_provision import main as policy_main
+
+        pol_argv = ["--apply", "--region", args.region]
+        if args.profile:
+            pol_argv += ["--profile", args.profile]
+        policy_rc = policy_main(pol_argv)
+        report["policies_exit_code"] = policy_rc
+        if policy_rc != 0:
+            raise RuntimeError("policy_provision failed (see artifacts/phase4/policy_provision.json)")
+        state = fetch_agentcore_state(session, region=args.region, stack_name=STACK_NAME, target_name=args.target)
+        if existing.get("tools"):
+            state["tools"] = existing["tools"]
+        write_json(AGENTCORE_STATE_PATH, state)
+    report["policy_engines"] = {
+        k: {"status": v.get("status"), "policies": sorted((v.get("policies") or {}).keys())}
+        for k, v in (state.get("policy_engines") or {}).items()
+    }
+    report["tracing_post"] = _tracing_snapshot(session)
     report["completed_at"] = utc_now()
     report["elapsed_seconds"] = round(time.time() - started, 1)
     report["ok"] = True

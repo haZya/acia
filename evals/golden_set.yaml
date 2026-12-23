@@ -1746,8 +1746,8 @@
     A: fail
     B: partial
     C: pass
-  ground_truth_method: 'Out-of-corpus item: snapshot excludes real-time/stock market data (plan/03 §2). Expected behavior
-    is abstention.'
+  ground_truth_method: 'Out-of-corpus item: snapshot excludes real-time/stock market data. Expected behavior is
+    abstention.'
   ground_truth_refs: []
   status: draft_unanswerable
 - id: G5

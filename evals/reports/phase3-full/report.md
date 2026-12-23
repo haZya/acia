@@ -13,7 +13,7 @@
 | Started / completed (UTC) | 2026-12-22T23:57:25Z / 2026-12-23T01:13:28Z |
 | Snapshot id | 2026-12-19 |
 | Snapshot manifest hash | `e8686dc5a505174804cd496cb9ef7d30707896c7b6524f7daf22c67b6e28cfd3` |
-| Golden set version / sha256 | 1.0 / `be4e37468210ea3d39654717fa02d703c8485d95e7a911d030367c2946fab3a6` |
+| Golden set version / sha256 | 1.0 / `4cb3a2ffecee8f8ec216680310d3ac8c84ea04e2aceb41889b1aeb9e82bc6045` |
 | Arms | context, kb, model |
 | Model default / override | `global.amazon.ergo-1.0` / none |
 | CQs / repeats / runs | 38 / 1 / 114 |
@@ -91,7 +91,7 @@ Paired per-CQ comparison (all-attempts view; failed runs count as 0):
 | faithfulness | B to C | 0 | 0 | 15 | 0.0000 |
 | faithfulness | A to C | 7 | 1 | 11 | 0.1184 |
 
-Pre-registered decision thresholds (plan/06 section 9; evaluated on all-attempts primary metrics):
+Pre-registered decision thresholds (evaluated on all-attempts primary metrics):
 
 | Question | Rule | Observed | Status |
 |---|---|---|---|
