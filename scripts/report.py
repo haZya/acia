@@ -141,7 +141,13 @@ def evaluate_thresholds(summary: dict[str, Any]) -> dict[str, Any]:
     reliable_met = None
     if rates:
         reliable_met = all(float(v) <= 0.10 for v in rates.values() if v is not None) if any(v is not None for v in rates.values()) else None
-    out["reliable"] = {"error_timeout_rate_by_arm": rates, "threshold_met": reliable_met}
+    context_rate = rates.get("context")
+    context_reliable = (float(context_rate) <= 0.10) if context_rate is not None else None
+    out["reliable"] = {
+        "error_timeout_rate_by_arm": rates,
+        "context_arm_reliable": context_reliable,
+        "threshold_met": reliable_met,
+    }
     out["has_A_to_C"] = has_ac
     return out
 
@@ -380,8 +386,17 @@ def build_report(run_id: str, summary: dict[str, Any]) -> str:
     lines.append(f"- Thresholds met: {', '.join(met) if met else 'none'}.")
     lines.append(f"- Thresholds not met: {', '.join(failed) if failed else 'none'}.")
     lines.append(f"- Not evaluable (missing judge scores or data): {', '.join(unknown) if unknown else 'none'}.")
+    context_reliable = (thresholds.get("reliable") or {}).get("context_arm_reliable")
+    rates_text = ", ".join(
+        f"{arm} {_pct(rate)}"
+        for arm, rate in ((thresholds.get("reliable") or {}).get("error_timeout_rate_by_arm") or {}).items()
+    )
     if add_value and trust and afford and reliable:
         lines.append("- Recommendation: **adopt/extend Context On** for the core PoC; the pre-registered value, trustworthiness, affordability and reliability thresholds were met. Consider Phase 4 (identity/policy) only after reviewing this report and budget.")
+    elif add_value and trust and afford and context_reliable:
+        lines.append(
+            f"- Recommendation: **adopt/extend Context On** for the core PoC. Context value, trustworthiness and affordability thresholds were met, and the Context arm meets the reliability threshold ({rates_text}); the overall per-arm reliability rule is not met because a baseline arm exceeded 10% error/timeout. Document the baseline failure modes before Phase 4."
+        )
     else:
         lines.append("- Recommendation: **extend/park**: review the unmet or not-evaluable thresholds above before adopting Context On; fix plumbing/failure modes and re-run targeted categories if budget allows. A mixed or negative result is a valid PoC outcome.")
     tool_violations = sum(

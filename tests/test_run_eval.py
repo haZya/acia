@@ -75,6 +75,10 @@ def test_parse_stream_marks_timeout_and_runtime_error_not_completed():
 def test_retryable_classification():
     assert run_eval._is_retryable(ReadTimeoutError(endpoint_url="https://example.com"))
     assert not run_eval._is_retryable(ValueError("nope"))
+    assert run_eval._stream_error_retryable(
+        {"runtime_errors": [{"kind": "runtimeClientError", "detail": "serviceUnavailableException: Bedrock is unable to process your request."}]}
+    )
+    assert not run_eval._stream_error_retryable({"runtime_errors": [{"kind": "runtimeClientError", "detail": "validation failed"}]})
 
 
 def test_dry_run_does_not_require_aws_state(capsys):

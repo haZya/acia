@@ -148,6 +148,14 @@ def _error_record(exc: BaseException) -> dict[str, Any]:
     return {"type": type(exc).__name__, "message": redact_aws_text(str(exc))[:800]}
 
 
+def _stream_error_retryable(parsed: dict[str, Any]) -> bool:
+    for err in parsed.get("runtime_errors") or []:
+        detail = str(err.get("detail") or "").lower()
+        if any(token in detail for token in ("serviceunavailable", "throttl", "unable to process your request", "too many requests")):
+            return True
+    return False
+
+
 def _parse_stream(stream, started: float) -> dict[str, Any]:
     event_counts: dict[str, int] = {}
     text_parts: list[str] = []
@@ -312,6 +320,24 @@ def invoke_once(
             resp = client.invoke_harness(**kwargs)
             parsed = _parse_stream(resp["stream"], t0)
             latency_ms = int((time.time() - t0) * 1000)
+            stream_retryable = _stream_error_retryable(parsed)
+            if stream_retryable and attempt < max_attempts:
+                err = {
+                    "type": "RuntimeStreamError",
+                    "message": str((parsed.get("runtime_errors") or [{}])[0])[:500],
+                }
+                attempts.append(
+                    {
+                        "attempt": attempt,
+                        "started_at": attempt_started,
+                        "latency_ms": latency_ms,
+                        "ok": False,
+                        "error": err,
+                        "retryable": True,
+                    }
+                )
+                time.sleep(backoff_seconds * (2 ** (attempt - 1)))
+                continue
             attempts.append(
                 {
                     "attempt": attempt,

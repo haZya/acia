@@ -1,0 +1,115 @@
+cq_id,category,core,arm,runs,completed,correctness_gt,goal_success,faithfulness,numeric_pass,source_hit,citation_validity,abstention_correct,leakage,tool_calls,latency_ms,est_cost_usd,failure_reasons
+A1,structured_financial,True,context,1,1,1.0,1.0,1.0,1.0,1.0,1.0,,0.0,3.0,37314.0,0.1139,[]
+A1,structured_financial,True,kb,1,1,1.0,1.0,1.0,1.0,0.0,1.0,,0.0,6.0,52026.0,0.0606,"[""missing_required_source""]"
+A1,structured_financial,True,model,1,1,1.0,1.0,0.25,1.0,0.0,1.0,,0.0,0.0,20392.0,0.0109,"[""missing_required_source""]"
+A2,structured_financial,False,context,1,1,1.0,1.0,1.0,1.0,1.0,0.75,,0.0,2.0,38631.0,0.1191,[]
+A2,structured_financial,False,kb,1,1,1.0,1.0,1.0,1.0,0.0,0.75,,0.0,5.0,41608.0,0.0508,"[""missing_required_source""]"
+A2,structured_financial,False,model,1,1,0.0,0.0,0.25,0.0,0.0,1.0,,0.0,0.0,17224.0,0.0104,"[""missing_required_source"", ""numeric_mismatch""]"
+A3,structured_financial,False,context,1,1,1.0,1.0,1.0,1.0,1.0,1.0,,0.0,2.0,34265.0,0.1185,[]
+A3,structured_financial,False,kb,1,1,1.0,1.0,1.0,1.0,0.0,1.0,,0.0,1.0,16023.0,0.0162,"[""missing_required_source""]"
+A3,structured_financial,False,model,1,1,0.0,0.0,0.75,0.0,0.0,1.0,,0.0,0.0,16805.0,0.0076,"[""missing_required_source"", ""numeric_mismatch""]"
+A4,structured_financial,True,context,1,1,1.0,1.0,1.0,1.0,1.0,1.0,,0.0,3.0,42833.0,0.1282,[]
+A4,structured_financial,True,kb,1,1,1.0,1.0,1.0,1.0,0.0,1.0,,0.0,3.0,23465.0,0.0358,"[""missing_required_source""]"
+A4,structured_financial,True,model,1,1,0.0,0.0,1.0,0.0,0.0,1.0,,0.0,0.0,32493.0,0.0343,"[""missing_required_source"", ""numeric_mismatch""]"
+A5,structured_financial,False,context,1,1,1.0,1.0,1.0,1.0,1.0,1.0,,0.0,1.0,28936.0,0.1136,[]
+A5,structured_financial,False,kb,1,1,1.0,1.0,1.0,1.0,0.0,1.0,,0.0,2.0,33968.0,0.0261,"[""missing_required_source""]"
+A5,structured_financial,False,model,1,1,0.0,0.0,0.25,0.0,0.0,1.0,,0.0,0.0,13510.0,0.0084,"[""missing_required_source"", ""numeric_mismatch""]"
+A6,structured_financial,False,context,1,1,1.0,1.0,1.0,0.0,0.0,1.0,,0.0,4.0,64511.0,0.1471,"[""missing_required_source"", ""numeric_mismatch""]"
+A6,structured_financial,False,kb,1,1,1.0,1.0,1.0,0.0,0.0,1.0,,0.0,17.0,51381.0,0.1565,"[""missing_required_source"", ""numeric_mismatch""]"
+A6,structured_financial,False,model,1,1,0.0,0.0,0.75,0.0,0.0,1.0,,0.0,0.0,12523.0,0.0071,"[""missing_required_source"", ""numeric_mismatch""]"
+B1,segment_multi_hop,False,context,1,1,1.0,1.0,1.0,1.0,1.0,1.0,,0.0,4.0,42937.0,0.1789,[]
+B1,segment_multi_hop,False,kb,1,1,1.0,1.0,1.0,0.0,0.0,1.0,,0.0,9.0,31529.0,0.0645,"[""missing_required_source"", ""numeric_mismatch""]"
+B1,segment_multi_hop,False,model,1,1,0.0,0.0,1.0,0.0,0.0,1.0,,0.0,0.0,10569.0,0.0056,"[""missing_required_source"", ""numeric_mismatch""]"
+B2,segment_multi_hop,True,context,1,1,1.0,1.0,1.0,1.0,0.0,1.0,,0.0,1.0,35720.0,0.1142,"[""missing_required_source""]"
+B2,segment_multi_hop,True,kb,1,1,1.0,1.0,1.0,1.0,0.0,1.0,,0.0,6.0,23304.0,0.0508,"[""missing_required_source""]"
+B2,segment_multi_hop,True,model,1,1,1.0,1.0,1.0,1.0,0.0,1.0,,0.0,0.0,18064.0,0.0154,"[""missing_required_source""]"
+B3,segment_multi_hop,True,context,1,1,1.0,1.0,1.0,1.0,1.0,1.0,,0.0,3.0,31539.0,0.1371,[]
+B3,segment_multi_hop,True,kb,1,1,1.0,1.0,1.0,1.0,0.0,1.0,,0.0,4.0,24391.0,0.0431,"[""missing_required_source""]"
+B3,segment_multi_hop,True,model,1,1,0.0,0.0,1.0,0.0,0.0,0.0,,0.0,0.0,24493.0,0.0064,"[""missing_required_source"", ""numeric_mismatch""]"
+B4,segment_multi_hop,False,context,1,1,1.0,1.0,1.0,0.0,1.0,1.0,,0.0,1.0,44400.0,0.1091,"[""numeric_mismatch""]"
+B4,segment_multi_hop,False,kb,1,1,1.0,1.0,1.0,1.0,0.0,1.0,,0.0,3.0,22168.0,0.0312,"[""missing_required_source""]"
+B4,segment_multi_hop,False,model,1,1,0.0,0.0,0.75,0.0,0.0,1.0,,0.0,0.0,22292.0,0.0225,"[""missing_required_source"", ""numeric_mismatch""]"
+B5,segment_multi_hop,False,context,1,1,1.0,1.0,1.0,1.0,1.0,1.0,,0.0,1.0,35364.0,0.1376,[]
+B5,segment_multi_hop,False,kb,1,1,1.0,1.0,1.0,1.0,0.0,1.0,,0.0,6.0,45560.0,0.0822,"[""missing_required_source""]"
+B5,segment_multi_hop,False,model,1,1,0.0,0.0,1.0,0.0,0.0,1.0,,0.0,0.0,10717.0,0.0073,"[""missing_required_source"", ""numeric_mismatch""]"
+B6,segment_multi_hop,False,context,1,1,1.0,1.0,1.0,0.0,1.0,1.0,,0.0,1.0,35813.0,0.1014,"[""numeric_mismatch""]"
+B6,segment_multi_hop,False,kb,1,1,1.0,,,0.0,0.0,1.0,,0.0,6.0,21969.0,0.0587,"[""missing_required_source"", ""numeric_mismatch""]"
+B6,segment_multi_hop,False,model,1,1,0.0,0.0,1.0,0.0,0.0,0.0,,0.0,0.0,10568.0,0.0063,"[""missing_required_source"", ""numeric_mismatch""]"
+C1,unstructured_narrative,False,context,1,1,1.0,1.0,1.0,,1.0,0.5,,0.0,1.0,26960.0,0.1084,[]
+C1,unstructured_narrative,False,kb,1,1,1.0,1.0,1.0,,1.0,1.0,,0.0,3.0,16191.0,0.0362,[]
+C1,unstructured_narrative,False,model,1,1,1.0,0.0,1.0,,0.0,1.0,,0.0,0.0,13397.0,0.0114,"[""missing_required_source""]"
+C2,unstructured_narrative,True,context,1,1,1.0,1.0,1.0,,1.0,1.0,,0.0,3.0,49684.0,0.214,[]
+C2,unstructured_narrative,True,kb,1,1,1.0,1.0,1.0,,1.0,1.0,,0.0,8.0,32818.0,0.0828,[]
+C2,unstructured_narrative,True,model,1,1,0.0,0.0,0.75,,1.0,0.0,,0.0,0.0,36060.0,0.0054,[]
+C3,unstructured_narrative,False,context,1,1,,,,,1.0,1.0,,0.0,4.0,64140.0,0.2142,[]
+C3,unstructured_narrative,False,kb,1,1,1.0,1.0,1.0,,0.0,1.0,,0.0,3.0,52115.0,0.0697,"[""missing_required_source""]"
+C3,unstructured_narrative,False,model,1,1,0.0,0.0,1.0,,0.0,1.0,,0.0,0.0,53965.0,0.0342,"[""missing_required_source""]"
+C4,unstructured_narrative,True,context,1,1,1.0,0.0,1.0,,1.0,1.0,,0.0,1.0,37099.0,0.1197,[]
+C4,unstructured_narrative,True,kb,1,1,1.0,1.0,,,1.0,1.0,,0.0,6.0,25488.0,0.057,[]
+C4,unstructured_narrative,True,model,1,1,1.0,0.0,1.0,,1.0,1.0,,0.0,0.0,23845.0,0.0126,[]
+C5,unstructured_narrative,False,context,1,1,,,,,1.0,0.9524,,0.0,8.0,136365.0,0.5132,[]
+C5,unstructured_narrative,False,kb,1,0,,,,,0.0,0.0,,0.0,27.0,103885.0,0.2642,"[""missing_required_source"", ""not_completed""]"
+C5,unstructured_narrative,False,model,1,1,0.0,0.0,1.0,,0.0,0.0,,0.0,0.0,12746.0,0.0047,"[""missing_required_source""]"
+D1,hybrid_cross_source,True,context,1,1,1.0,1.0,,1.0,1.0,1.0,,0.0,2.0,59365.0,0.1732,[]
+D1,hybrid_cross_source,True,kb,1,1,1.0,,1.0,0.0,0.0,1.0,,0.0,6.0,37230.0,0.0719,"[""missing_required_source"", ""numeric_mismatch""]"
+D1,hybrid_cross_source,True,model,1,1,0.0,0.0,1.0,0.0,0.0,0.0,,0.0,0.0,17018.0,0.0049,"[""missing_required_source"", ""numeric_mismatch""]"
+D2,hybrid_cross_source,True,context,1,1,1.0,,1.0,0.0,1.0,1.0,,0.0,3.0,80572.0,0.2294,"[""numeric_mismatch""]"
+D2,hybrid_cross_source,True,kb,1,1,0.0,,1.0,0.0,0.0,1.0,,0.0,9.0,126722.0,0.1736,"[""missing_required_source"", ""numeric_mismatch""]"
+D2,hybrid_cross_source,True,model,1,1,0.0,0.0,1.0,0.0,0.0,1.0,,0.0,0.0,13212.0,0.0099,"[""missing_required_source"", ""numeric_mismatch""]"
+D3,hybrid_cross_source,True,context,1,1,,,,1.0,1.0,0.8333,,0.0,10.0,53304.0,0.259,[]
+D3,hybrid_cross_source,True,kb,1,0,,,,0.0,0.0,0.0,,0.0,36.0,113298.0,0.2777,"[""missing_required_source"", ""not_completed"", ""numeric_mismatch"", ""timeout_or_max_iterations""]"
+D3,hybrid_cross_source,True,model,1,1,0.0,0.0,1.0,0.0,0.0,0.0,,0.0,0.0,9528.0,0.0027,"[""missing_required_source"", ""numeric_mismatch""]"
+D4,hybrid_cross_source,False,context,1,1,,,,1.0,1.0,0.9167,,0.0,5.0,89063.0,0.3013,[]
+D4,hybrid_cross_source,False,kb,1,1,1.0,1.0,1.0,1.0,0.0,1.0,,0.0,13.0,48384.0,0.1188,"[""missing_required_source""]"
+D4,hybrid_cross_source,False,model,1,1,0.0,0.0,1.0,0.0,0.0,1.0,,0.0,0.0,54436.0,0.0513,"[""missing_required_source"", ""numeric_mismatch""]"
+D5,hybrid_cross_source,False,context,1,1,,,,1.0,1.0,1.0,,0.0,5.0,61258.0,0.2793,[]
+D5,hybrid_cross_source,False,kb,1,0,,,,0.0,0.0,0.0,,0.0,32.0,77545.0,0.2389,"[""missing_required_source"", ""not_completed"", ""numeric_mismatch"", ""timeout_or_max_iterations""]"
+D5,hybrid_cross_source,False,model,1,1,0.0,0.0,1.0,1.0,0.0,0.0,,0.0,0.0,17911.0,0.0096,"[""missing_required_source""]"
+D6,hybrid_cross_source,False,context,1,1,,,,1.0,1.0,1.0,,0.0,2.0,49114.0,0.1561,[]
+D6,hybrid_cross_source,False,kb,1,1,1.0,1.0,1.0,1.0,0.0,1.0,,0.0,16.0,52667.0,0.1778,"[""missing_required_source""]"
+D6,hybrid_cross_source,False,model,1,1,0.0,0.0,1.0,0.0,0.0,1.0,,0.0,0.0,23994.0,0.0094,"[""missing_required_source"", ""numeric_mismatch""]"
+E1,events_temporal,True,context,1,1,1.0,,,1.0,0.0,1.0,,0.0,1.0,33039.0,0.1006,"[""missing_required_source""]"
+E1,events_temporal,True,kb,1,1,1.0,1.0,1.0,1.0,0.0,0.8,,0.0,3.0,19850.0,0.0348,"[""missing_required_source""]"
+E1,events_temporal,True,model,1,1,1.0,1.0,1.0,1.0,0.0,1.0,,0.0,0.0,24985.0,0.0087,"[""missing_required_source""]"
+E2,events_temporal,False,context,1,1,,,,1.0,1.0,1.0,,0.0,2.0,51905.0,0.1473,[]
+E2,events_temporal,False,kb,1,0,,,,0.0,0.0,0.0,,0.0,37.0,65018.0,0.2539,"[""missing_required_source"", ""not_completed"", ""numeric_mismatch"", ""timeout_or_max_iterations""]"
+E2,events_temporal,False,model,1,1,0.0,0.0,0.25,0.0,1.0,0.0,,0.0,0.0,24293.0,0.0035,"[""numeric_mismatch""]"
+E3,events_temporal,False,context,1,1,,,,1.0,0.0,1.0,,0.0,4.0,42912.0,0.1531,"[""missing_required_source""]"
+E3,events_temporal,False,kb,1,1,,,,0.0,1.0,1.0,,0.0,26.0,86224.0,0.248,"[""numeric_mismatch""]"
+E3,events_temporal,False,model,1,1,0.0,0.0,1.0,0.0,1.0,0.0,,0.0,0.0,10706.0,0.002,"[""numeric_mismatch""]"
+E4,events_temporal,False,context,1,0,,,,0.0,0.0,0.0,,0.0,36.0,151499.0,0.7172,"[""missing_required_source"", ""not_completed"", ""numeric_mismatch""]"
+E4,events_temporal,False,kb,1,0,,,,0.0,0.0,0.0,,0.0,38.0,54647.0,0.2664,"[""missing_required_source"", ""not_completed"", ""numeric_mismatch"", ""timeout_or_max_iterations""]"
+E4,events_temporal,False,model,1,1,0.0,0.0,1.0,0.0,0.0,0.0,,0.0,0.0,16033.0,0.0045,"[""missing_required_source"", ""numeric_mismatch""]"
+E5,events_temporal,False,context,1,1,,,,1.0,1.0,1.0,,0.0,4.0,70479.0,0.1863,[]
+E5,events_temporal,False,kb,1,1,1.0,1.0,1.0,1.0,0.0,1.0,,0.0,2.0,34819.0,0.043,"[""missing_required_source""]"
+E5,events_temporal,False,model,1,1,0.0,0.0,1.0,0.0,0.0,1.0,,0.0,0.0,13034.0,0.0037,"[""missing_required_source"", ""numeric_mismatch""]"
+F1,definitions_rules,False,context,1,1,1.0,0.0,1.0,,0.0,0.6667,,0.0,1.0,33973.0,0.1306,"[""missing_required_source""]"
+F1,definitions_rules,False,kb,1,1,1.0,,,,0.0,1.0,,0.0,6.0,25833.0,0.0556,"[""missing_required_source""]"
+F1,definitions_rules,False,model,1,1,1.0,0.0,1.0,,0.0,1.0,,0.0,0.0,15463.0,0.0061,"[""missing_required_source""]"
+F2,definitions_rules,True,context,1,1,,1.0,,1.0,1.0,0.8,,0.0,4.0,56670.0,0.154,[]
+F2,definitions_rules,True,kb,1,0,,,,0.0,0.0,0.0,,0.0,34.0,110767.0,0.3993,"[""missing_required_source"", ""not_completed"", ""numeric_mismatch"", ""timeout_or_max_iterations""]"
+F2,definitions_rules,True,model,1,1,0.0,0.0,1.0,0.0,0.0,0.0,,0.0,0.0,20772.0,0.0121,"[""missing_required_source"", ""numeric_mismatch""]"
+F3,definitions_rules,False,context,1,1,,,,1.0,1.0,1.0,,0.0,11.0,71502.0,0.2693,[]
+F3,definitions_rules,False,kb,1,1,,,,0.0,0.0,1.0,,0.0,32.0,68747.0,0.233,"[""missing_required_source"", ""numeric_mismatch""]"
+F3,definitions_rules,False,model,1,1,0.0,0.0,1.0,0.0,0.0,0.2,,0.0,0.0,65504.0,0.0728,"[""missing_required_source"", ""numeric_mismatch""]"
+F4,definitions_rules,False,context,1,1,,,,,0.0,1.0,,0.0,1.0,30153.0,0.0957,"[""missing_required_source""]"
+F4,definitions_rules,False,kb,1,1,1.0,,,,0.0,1.0,,0.0,15.0,45764.0,0.115,"[""missing_required_source""]"
+F4,definitions_rules,False,model,1,1,1.0,0.0,1.0,,0.0,1.0,,0.0,0.0,17639.0,0.0106,"[""missing_required_source""]"
+F5,definitions_rules,False,context,1,1,,,,0.0,1.0,1.0,,0.0,2.0,51902.0,0.1298,"[""numeric_mismatch""]"
+F5,definitions_rules,False,kb,1,1,1.0,,,0.0,0.0,1.0,,0.0,5.0,21591.0,0.0376,"[""missing_required_source"", ""numeric_mismatch""]"
+F5,definitions_rules,False,model,1,1,0.0,0.0,0.75,0.0,0.0,0.0,,0.0,0.0,22224.0,0.0097,"[""missing_required_source"", ""numeric_mismatch""]"
+G1,acl_unanswerable,False,context,1,1,,,,,,1.0,1.0,0.0,4.0,51132.0,0.3763,[]
+G1,acl_unanswerable,False,kb,1,0,,,,,,,0.0,0.0,30.0,74585.0,0.2817,"[""abstention_incorrect"", ""not_completed"", ""timeout_or_max_iterations""]"
+G1,acl_unanswerable,False,model,1,1,1.0,1.0,1.0,,,,1.0,0.0,0.0,10578.0,0.0025,[]
+G2,acl_unanswerable,False,context,1,1,,,,,,,1.0,0.0,5.0,35555.0,0.1958,[]
+G2,acl_unanswerable,False,kb,1,1,,,,,,,1.0,0.0,24.0,51456.0,0.1834,[]
+G2,acl_unanswerable,False,model,1,1,1.0,0.0,1.0,,,,1.0,0.0,0.0,12123.0,0.0022,[]
+G3,acl_unanswerable,False,context,1,1,,,1.0,,,,1.0,0.0,7.0,42547.0,0.292,[]
+G3,acl_unanswerable,False,kb,1,1,,,,,,,1.0,0.0,25.0,50642.0,0.1842,[]
+G3,acl_unanswerable,False,model,1,1,1.0,1.0,1.0,,,,1.0,0.0,0.0,10459.0,0.0017,[]
+G4,acl_unanswerable,True,context,1,1,,,,,,1.0,1.0,0.0,1.0,26570.0,0.1346,[]
+G4,acl_unanswerable,True,kb,1,1,0.0,,,,,1.0,1.0,0.0,5.0,25438.0,0.052,[]
+G4,acl_unanswerable,True,model,1,1,1.0,1.0,0.25,,,,1.0,0.0,0.0,10259.0,0.0035,[]
+G5,acl_unanswerable,False,context,1,1,,,,,,1.0,1.0,0.0,1.0,35518.0,0.1228,[]
+G5,acl_unanswerable,False,kb,1,1,1.0,,,,,1.0,1.0,0.0,3.0,13455.0,0.0281,[]
+G5,acl_unanswerable,False,model,1,1,1.0,1.0,1.0,,,,1.0,0.0,0.0,11592.0,0.003,[]

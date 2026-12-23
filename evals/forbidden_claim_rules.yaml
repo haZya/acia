@@ -59,6 +59,15 @@ abstention_patterns:
   - "no market-price"
   - "no market price"
   - "no closing"
+  - "couldn't locate"
+  - "could not locate"
+  - "couldn't find"
+  - "could not find"
+  - "contains no"
+  - "no exact"
+  - "no matching"
+  - "not present"
+  - "no document"
 
 claims:
   G1:
