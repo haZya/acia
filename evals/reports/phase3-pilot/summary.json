@@ -31,7 +31,7 @@
     "model_override": null,
     "snapshot_id": "2026-12-19",
     "golden_set_version": "1.0",
-    "golden_set_sha256": "be4e37468210ea3d39654717fa02d703c8485d95e7a911d030367c2946fab3a6",
+    "golden_set_sha256": "4cb3a2ffecee8f8ec216680310d3ac8c84ea04e2aceb41889b1aeb9e82bc6045",
     "snapshot_manifest_hash": "e8686dc5a505174804cd496cb9ef7d30707896c7b6524f7daf22c67b6e28cfd3",
     "arms_config_sha256": "21485625c28f342f12048525e7b34b02eaa4845f5d9342e61c6ce33be5756572",
     "prompt_sha256": {

@@ -1,8 +1,8 @@
 # Discovery-driven XBRL concept roles. Tags are candidates only: build_structured.py
 # keeps only tags actually present in the frozen companyfacts snapshot and writes a
-# concept discovery report. Verified against the 2026-12-19 snapshot on 2026-12-21:
-# every candidate below exists in us-gaap facts. `PaymentsToAcquirePropertyPlantAndEquipment`
-# is the legacy capex tag (last fact 2017); `PaymentsToAcquireProductiveAssets` is current.
+# concept discovery report. Every candidate below exists in us-gaap facts.
+# `PaymentsToAcquirePropertyPlantAndEquipment` is the legacy capex tag (last fact 2017);
+# `PaymentsToAcquireProductiveAssets` is current.
 roles:
   net_sales:
     description: "Consolidated net sales (called revenue in everyday language)"

@@ -74,7 +74,7 @@ Deploy and operate with the runbooks:
   apply identity-aware KB/Context settings, provision and enforce Gateway Cedar policies, and
   run the direct identity-enhanced G1-G3 ACL matrix.
 - [`docs/runbooks/README.md`](docs/runbooks/README.md) - operator conventions; `AGENTS.md` -
-  permission gate, budget, hygiene rules and MCP setup.
+  approval, hygiene and MCP conventions.
 
 `make publish`, `make sync-kb`, `make up`, `make down`, `make context`, `make identity`,
 `make acl-matrix`, `make policy`, `make policy-verify`, `make context-smoke`, `make eval`

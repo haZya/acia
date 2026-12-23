@@ -15,7 +15,7 @@ category_counts:
   segment_multi_hop: 6
   structured_financial: 6
   unstructured_narrative: 5
-golden_set_sha256: be4e37468210ea3d39654717fa02d703c8485d95e7a911d030367c2946fab3a6
+golden_set_sha256: 4cb3a2ffecee8f8ec216680310d3ac8c84ea04e2aceb41889b1aeb9e82bc6045
 sql_files:
 - A1.sql
 - A2.sql

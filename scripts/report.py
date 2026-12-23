@@ -265,7 +265,7 @@ def build_report(run_id: str, summary: dict[str, Any]) -> str:
             )
     lines.append("")
     thresholds = evaluate_thresholds(summary)
-    lines.append("Pre-registered decision thresholds (plan/06 section 9; evaluated on all-attempts primary metrics):")
+    lines.append("Pre-registered decision thresholds (evaluated on all-attempts primary metrics):")
     lines.append("")
     lines.append("| Question | Rule | Observed | Status |")
     lines.append("|---|---|---|---|")
