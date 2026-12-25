@@ -12,7 +12,7 @@ harnesses. All AWS calls require explicit approval for the active window.
 2. Local UI built/tested: `make test && make web-build`.
 3. Confirm local status (no AWS calls): `apps/cli/corp-intel status` shows `deployed: true`
    and the three harnesses `READY`. If it shows not deployed, do not spend on invocations.
-4. Keep a sanitized evaluation report open: `evals/reports/phase3-full/report.md` (or your
+4. Keep a sanitized evaluation report open: `evals/reports/full/report.md` (or your
    latest report).
 5. Optional tracing: only if the window needs traces, run `make tracing-on` with approval;
    otherwise leave Transaction Search at its pre-state (`make tracing-status`).
@@ -32,7 +32,7 @@ harnesses. All AWS calls require explicit approval for the active window.
 | 2:15-4:15 | Local React UI on D1 (3 invocations) | `make demo` (or `apps/cli/corp-intel ui`) -> open `http://127.0.0.1:8000` -> click demo question D1 -> **Compare arms**. Show the banner, snapshot/model badges, three labelled cards, summary table, token/latency/tool badges, and citations panel. |
 | 4:15-5:45 | Local React UI on G4 (3 invocations) | Click G4 -> **Compare arms**. Show honest abstention handling (model-only may refuse/recall; Context abstains with "not available in the snapshot"); highlight the possible-abstention badge and missing-citation display. Optionally ask one arm with a custom model override only if already approved/needed. |
 | 5:45-7:00 | Curator view (read-only console) | In the AWS Context console, show the Agent Context graph/ontology mapping, grounding links (e.g. `financial_facts -> ReportedFinancialFact`, `segment_quarterly -> SegmentQuarterlyMetric`, `corporate_events -> CorporateEvent`) and retrieval instructions. No mutations, no LLM calls. |
-| 7:00-8:15 | Evaluation evidence | Open the sanitized evaluation report (`evals/reports/phase3-full/report.md` or your latest): walk through the headline scorecard, category results, thresholds and caveats. State that the report is a saved run - no rerun or judge call today. |
+| 7:00-8:15 | Evaluation evidence | Open the sanitized evaluation report (`evals/reports/full/report.md` or your latest): walk through the headline scorecard, category results, thresholds and caveats. State that the report is a saved run - no rerun or judge call today. |
 | 8:15-9:15 | Cost and tracing state | If tracing is on for the window, show CloudWatch/Transaction Search trace/metrics for the demo sessions and cost estimate; otherwise show `make tracing-status` and the budget read. Mention hosted UI (if used) is public-corpus demo only and is destroyed with `make down`. |
 | 9:15-10:00 | Teardown / close | With approval if not already covered in the active window: `make down` -> confirm `artifacts/teardown_report.json` is clean, idle check shows zero PoC resources, Transaction Search post-state is restored; saved demo outputs stay under untracked `artifacts/demo/`. |
 
