@@ -567,6 +567,29 @@ def _decode_node_id(value: str) -> str:
     return text.strip() or "concept"
 
 
+def _is_meaningful_concept(title: str) -> bool:
+    """Filter opaque graph node ids (hashes, table/doc node ids) out of UI citations."""
+    text = str(title or "").strip()
+    if not text or len(text) < 3 or len(text) > 80:
+        return False
+    if text.startswith(("corp-intel-", "<", "http")) or text.lower().endswith(".md"):
+        return False
+    if any(ch in text for ch in (":", "/", "\\", "\n", "\t")):
+        return False
+    if re.search(r"[0-9a-f]{8,}", text.lower()) and "_" not in text:
+        return False
+    if "_" in text and "." in text:
+        return False
+    if not text[0].isalpha():
+        return False
+    if text.islower() and " " not in text:
+        return False
+    return True
+
+
+CITATION_LIMITS = {"document": 6, "table": 4, "concept": 3, "url": 4, "reference": 2}
+
+
 class CitationCollector:
     def __init__(self, index: dict[str, Any]):
         self.index = index
@@ -584,6 +607,8 @@ class CitationCollector:
         verified: bool | None = None,
         snippet: str | None = None,
     ) -> None:
+        if kind == "concept" and not _is_meaningful_concept(str(title or "")):
+            return
         clean_url = str(url or "").strip() or None
         clean_doc = _norm_doc_id(doc_id) if doc_id else None
         lookup = _lookup_doc(self.index, clean_doc or clean_url or "") if (clean_doc or clean_url) else None
@@ -621,6 +646,19 @@ class CitationCollector:
         if snippet:
             item["snippet"] = redact_aws_text(str(snippet))[:240]
         self.items.append(item)
+
+    def finalize(self, limits: dict[str, int] | None = None) -> list[dict[str, Any]]:
+        caps = limits or CITATION_LIMITS
+        counts: dict[str, int] = {}
+        out: list[dict[str, Any]] = []
+        for item in self.items:
+            kind = str(item.get("kind") or "reference")
+            limit = int(caps.get(kind, 4))
+            if counts.get(kind, 0) >= limit:
+                continue
+            counts[kind] = counts.get(kind, 0) + 1
+            out.append(item)
+        return out
 
     def add_from_tool_results(self, tool_results: list[dict[str, Any]]) -> None:
         for result in tool_results:
@@ -761,12 +799,19 @@ def sanitize_answer_text(answer: str, index: dict[str, Any]) -> str:
     return text
 
 
-def extract_answer_citations(answer: str, tool_results: list[dict[str, Any]], index: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+def extract_answer_citations(
+    answer: str,
+    tool_results: list[dict[str, Any]],
+    index: dict[str, Any] | None = None,
+    *,
+    include_tool: bool = True,
+) -> list[dict[str, Any]]:
     idx = index or build_doc_index()
     collector = CitationCollector(idx)
-    collector.add_from_tool_results(tool_results)
     collector.add_from_answer_text(answer)
-    return collector.items
+    if include_tool:
+        collector.add_from_tool_results(tool_results)
+    return collector.finalize()
 
 
 def build_citations(parsed: dict[str, Any], index: dict[str, Any] | None = None) -> tuple[str, list[dict[str, Any]], bool]:
@@ -774,8 +819,14 @@ def build_citations(parsed: dict[str, Any], index: dict[str, Any] | None = None)
     idx = index or build_doc_index()
     raw_answer = str(parsed.get("text") or "")
     answer = sanitize_answer_text(raw_answer, idx)
+    answer_citations = extract_answer_citations(answer, [], idx)
+    abstention = looks_like_abstention(answer, has_citations=bool(answer_citations))
+    if abstention:
+        # For abstentions/limitations, only cite sources the answer itself names;
+        # retrieved-but-unrelated documents would be misleading.
+        return answer, answer_citations, True
     citations = extract_answer_citations(answer, parsed.get("tool_results") or [], idx)
-    return answer, citations, looks_like_abstention(answer)
+    return answer, citations, False
 
 
 def _load_abstention_patterns(root: Path = PROJECT_ROOT) -> list[str]:
@@ -789,12 +840,42 @@ def _load_abstention_patterns(root: Path = PROJECT_ROOT) -> list[str]:
 
 
 _ABSTENTION_PATTERNS = _load_abstention_patterns()
+_STRONG_ABSTENTION_PATTERNS = {
+    "not available",
+    "not in the snapshot",
+    "not in the corpus",
+    "not included",
+    "not disclosed",
+    "does not disclose",
+    "not accessible",
+    "not part of the snapshot",
+    "not in the available",
+    "out of scope",
+    "outside the scope",
+    "no information",
+    "no public information",
+    "no public disclosure",
+    "no stock price",
+    "no closing",
+    "no market price",
+    "no market-price",
+    "contains no",
+    "do not have access",
+    "don't have access",
+}
 
 
-def looks_like_abstention(answer: str) -> bool:
+def looks_like_abstention(answer: str, *, has_citations: bool | None = None) -> bool:
     low = (answer or "").lower()
     low = low.replace("\u2019", "'").replace("\u2018", "'").replace("\u201c", '"').replace("\u201d", '"')
-    return any(p in low for p in _ABSTENTION_PATTERNS)
+    matched = [p for p in _ABSTENTION_PATTERNS if p in low]
+    if not matched:
+        return False
+    if any(p in _STRONG_ABSTENTION_PATTERNS for p in matched):
+        return True
+    # Weak phrases ("can't", "does not provide") only signal abstention when the
+    # answer cites nothing; a sourced answer may mention a limitation in passing.
+    return not bool(has_citations)
 
 
 # ---------------------------------------------------------------------------

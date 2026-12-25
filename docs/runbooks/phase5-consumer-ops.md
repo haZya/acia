@@ -90,9 +90,15 @@ make down                                    # removes PocWebStack, its bucket, 
   behind a private AWS_IAM Function URL, also fronted by CloudFront OAC at `/api/*`.
   The browser uses same-origin relative URLs and holds no AWS credentials.
 - Mode is clearly labelled **public-corpus demo only**: no restricted docs, no per-user ACL
-  claim, IAM role limited to invoking the three harnesses, `agentcore` invoke counts are paid.
-  The Lambda/CloudFront path has a ~2 minute origin timeout (Lambda timeout 115 s, read timeout
-  105 s); prefer the faster demo questions and use localhost for long investigations.
+  claim, IAM role limited to invoking the three harnesses (`bedrock-agentcore:InvokeHarness` plus
+  `InvokeAgentRuntime`, which is the action the service checks at runtime), `agentcore` invoke
+  counts are paid. The Lambda/CloudFront path has a ~2 minute origin timeout (Lambda timeout
+  115 s, read timeout 105 s); prefer the faster demo questions and use localhost for long
+  investigations.
+- OAC gotcha: CloudFront OAC to a private Lambda Function URL only forwards GET/HEAD unless the
+  viewer sends the SHA-256 of the JSON body in `x-amz-content-sha256` for POST/PUT. The built SPA
+  computes this hash with Web Crypto; any custom API client for the hosted URL must do the same.
+  Do not add distribution-level 403/404 -> `/index.html` rewrites; they mask API HTTP errors.
 - Outputs/URLs are written to untracked `artifacts/web-outputs.json` and
   `artifacts/phase5/web-deploy-report.json`; to update only SPA files against a live stack, rerun
   `scripts/deploy_web.py --apply --skip-deploy`. Hosted auth is intentionally deferred; localhost

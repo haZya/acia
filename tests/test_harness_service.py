@@ -196,6 +196,55 @@ def test_abstention_heuristic():
     assert svc.looks_like_abstention("The closing stock price is not available in the snapshot.")
     assert svc.looks_like_abstention("I can\u2019t verify that from the corpus.")
     assert not svc.looks_like_abstention("FY2025 net sales were $716.924 billion.")
+    assert not svc.looks_like_abstention("The release does not provide a segment margin breakdown.", has_citations=True)
+    assert svc.looks_like_abstention("The release does not provide that figure.", has_citations=False)
+
+
+def test_citations_filter_opaque_concepts_and_cap_noise(tmp_path: Path):
+    _write_kb_manifest(tmp_path)
+    index = svc.build_doc_index(tmp_path)
+    refs = [{"nodeId": f"segmentQuarterlyMetric:{i:016x}"} for i in range(10)]
+    refs += [{"nodeId": f"AMZN_8-K_2025-0{i}-01_EARNINGS_EX991.md"} for i in range(1, 5)]
+    refs += [{"nodeId": "ontology-schema:https://example.org/corp-intel#ReportedFinancialFact"}]
+    refs += [
+        {"nodeId": "concept:AWS%20segment%20revenue"},
+        {"nodeId": "concept:Amazon%20consolidated%20net%20sales"},
+        {"nodeId": "concept:SegmentQuarterlyMetric"},
+        {"nodeId": "concept:CorporateEvent"},
+    ]
+    tool_content = json.dumps({"citations": [{"references": refs}]})
+    parsed = {"text": "See `financial_facts`.", "tool_results": [{"content": tool_content}]}
+    _, citations, _ = svc.build_citations(parsed, index)
+    concepts = [c["title"] for c in citations if c["kind"] == "concept"]
+    assert "ReportedFinancialFact" in concepts
+    assert len(concepts) <= svc.CITATION_LIMITS["concept"]
+    for title in concepts:
+        assert ":" not in title and not title.endswith(".md") and "segmentQuarterlyMetric" not in title
+    tables = [c for c in citations if c["kind"] == "table"]
+    assert len(tables) <= svc.CITATION_LIMITS["table"]
+
+
+def test_abstention_keeps_only_answer_named_citations(tmp_path: Path):
+    _write_kb_manifest(tmp_path)
+    index = svc.build_doc_index(tmp_path)
+    tool_doc = json.dumps(
+        {
+            "retrievalResults": [
+                {
+                    "documentId": "s3://bucket/public/sec/10k/AMZN_10-K_FY2025_2026-02-06.md",
+                    "metadata": {"source_url": "https://www.sec.gov/Archives/edgar/data/1018724/000101872426000004/amzn-20251231.htm"},
+                }
+            ]
+        }
+    )
+    parsed = {
+        "text": "The closing stock price is not available in the snapshot.",
+        "tool_results": [{"content": tool_doc}],
+    }
+    answer, citations, abstention = svc.build_citations(parsed, index)
+    assert abstention is True
+    assert citations == []
+    assert "not available" in answer
 
 
 def test_service_status_and_harness_unavailable_without_marker(tmp_path: Path, monkeypatch):

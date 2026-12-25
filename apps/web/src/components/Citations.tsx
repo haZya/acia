@@ -40,7 +40,6 @@ export function Citations({ citations }: Props) {
                 <span className="citation-title">{title}</span>
               )}
               {citation.verified === false && <span className="verify-badge">unverified</span>}
-              {citation.snippet && <div className="citation-snippet">{citation.snippet}</div>}
             </li>
           );
         })}

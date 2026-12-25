@@ -76,9 +76,11 @@ export class PocWebStack extends Stack {
         ACIA_HOSTED_MODE: 'true',
       },
     });
+    // InvokeHarness authorizes through bedrock-agentcore:InvokeAgentRuntime at runtime
+    // (verified live in the Phase 5 hosted smoke); allow both for forward compatibility.
     apiFunction.addToRolePolicy(
       new iam.PolicyStatement({
-        actions: ['bedrock-agentcore:InvokeHarness'],
+        actions: ['bedrock-agentcore:InvokeHarness', 'bedrock-agentcore:InvokeAgentRuntime'],
         resources: armArns,
       }),
     );
@@ -101,6 +103,8 @@ export class PocWebStack extends Stack {
         compress: true,
       },
       additionalBehaviors: {
+        // No distribution-level custom error responses: /api/* errors must stay
+        // HTTP errors for the SPA instead of being rewritten to index.html.
         '/api/*': {
           origin: apiOrigin,
           viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
@@ -109,10 +113,6 @@ export class PocWebStack extends Stack {
           originRequestPolicy: cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
         },
       },
-      errorResponses: [
-        { httpStatus: 403, responseHttpStatus: 200, responsePagePath: '/index.html', ttl: Duration.seconds(0) },
-        { httpStatus: 404, responseHttpStatus: 200, responsePagePath: '/index.html', ttl: Duration.seconds(0) },
-      ],
     });
 
     new CfnOutput(this, 'WebBucketName', { value: webBucket.bucketName });

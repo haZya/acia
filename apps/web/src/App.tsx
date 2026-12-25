@@ -257,7 +257,7 @@ export default function App() {
       </header>
 
       <div className="banner" role="note" data-testid="app-banner">
-        <strong>Research PoC only - not investment advice.</strong> {status?.banner || FALLBACK_BANNER}
+        {status?.banner || FALLBACK_BANNER}
       </div>
 
       {statusError && (

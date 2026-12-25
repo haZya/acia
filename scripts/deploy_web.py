@@ -145,9 +145,13 @@ def build_hosted_config(root: Path = PROJECT_ROOT) -> tuple[dict[str, Any], dict
 def copy_lambda_deps(bundle_dir: Path) -> list[str]:
     """Copy pure-Python Lambda runtime dependencies from the current interpreter."""
     copied: list[str] = []
-    for mod_name in ("boto3", "botocore", "jmespath", "s3transfer", "dateutil", "six", "urllib3"):
+    required = ("boto3", "botocore", "jmespath", "s3transfer", "dateutil", "urllib3")
+    optional = ("six",)  # older python-dateutil releases import six; newer ones do not
+    for mod_name in required + optional:
         spec = importlib.util.find_spec(mod_name)
         if spec is None:
+            if mod_name in optional:
+                continue
             raise RuntimeError(f"required Python package {mod_name!r} not found in the local environment")
         if spec.submodule_search_locations:
             src = Path(list(spec.submodule_search_locations)[0])

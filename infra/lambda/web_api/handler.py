@@ -177,6 +177,8 @@ class _Citations:
 
     def add(self, *, kind: str, title: str | None = None, url: str | None = None, doc_id: str | None = None,
             source: str = "tool", verified: bool | None = None, snippet: str | None = None) -> None:
+        if kind == "concept" and not _is_meaningful_concept(str(title or "")):
+            return
         clean_url = str(url or "").strip() or None
         lookup = self.index.lookup(doc_id or clean_url or "") if (doc_id or clean_url) else None
         if lookup and kind == "document":
@@ -212,6 +214,17 @@ class _Citations:
         if snippet:
             item["snippet"] = _redact(str(snippet))[:240]
         self.items.append(item)
+
+    def finalize(self) -> list[dict[str, Any]]:
+        counts: dict[str, int] = {}
+        out: list[dict[str, Any]] = []
+        for item in self.items:
+            kind = str(item.get("kind") or "reference")
+            if counts.get(kind, 0) >= int(_CITATION_LIMITS.get(kind, 4)):
+                continue
+            counts[kind] = counts.get(kind, 0) + 1
+            out.append(item)
+        return out
 
 
 def _walk(obj: Any):
@@ -254,8 +267,40 @@ def _parse_json_blobs(content: str) -> list[Any]:
     return []
 
 
-def extract_citations(answer: str, tool_results: list[str], index: _Index) -> list[dict[str, Any]]:
+def extract_citations(answer: str, tool_results: list[str], index: _Index, *, include_tool: bool = True) -> list[dict[str, Any]]:
     c = _Citations(index)
+    text = answer or ""
+    link_spans: list[tuple[int, int]] = []
+    for m in MD_LINK_RE.finditer(text):
+        label, url = m.group(1).strip(), m.group(2).strip()
+        doc = index.lookup(url)
+        if doc:
+            c.add(kind="document", title=label or doc["title"], url=doc.get("url") or url, doc_id=doc["doc_id"], source="answer", verified=True)
+        else:
+            c.add(kind="url", title=label or url, url=url, source="answer")
+        link_spans.append((m.start(), m.end()))
+    for m in URL_RE.finditer(text):
+        if any(s <= m.start() and m.end() <= e for s, e in link_spans):
+            continue
+        url = m.group(0).rstrip(".,;:)")
+        doc = index.lookup(url)
+        if doc:
+            c.add(kind="document", title=doc["title"], url=doc.get("url") or url, doc_id=doc["doc_id"], source="answer", verified=True)
+        else:
+            c.add(kind="url", title=url, url=url, source="answer")
+    for m in DOC_PATH_RE.finditer(text):
+        doc = index.lookup(m.group(0))
+        if doc:
+            c.add(kind="document", title=doc["title"], url=doc.get("url"), doc_id=doc["doc_id"], source="answer", verified=True)
+    for m in DOC_FILE_RE.finditer(text):
+        doc = index.lookup(m.group(0))
+        if doc:
+            c.add(kind="document", title=doc["title"], url=doc.get("url"), doc_id=doc["doc_id"], source="answer", verified=True)
+    for m in TABLE_RE.finditer(text):
+        name = m.group(1).lower()
+        c.add(kind="table", title=f"corp_intel.{name}", source="answer", verified=name in index.tables)
+    if not include_tool:
+        return c.finalize()
     for content in tool_results:
         for root in _parse_json_blobs(content):
             for obj in _walk(root):
@@ -298,38 +343,7 @@ def extract_citations(answer: str, tool_results: list[str], index: _Index) -> li
             doc = index.lookup(m.group(0))
             if doc:
                 c.add(kind="document", title=doc["title"], url=doc.get("url"), doc_id=doc["doc_id"], source="tool")
-
-    text = answer or ""
-    link_spans: list[tuple[int, int]] = []
-    for m in MD_LINK_RE.finditer(text):
-        label, url = m.group(1).strip(), m.group(2).strip()
-        doc = index.lookup(url)
-        if doc:
-            c.add(kind="document", title=label or doc["title"], url=doc.get("url") or url, doc_id=doc["doc_id"], source="answer", verified=True)
-        else:
-            c.add(kind="url", title=label or url, url=url, source="answer")
-        link_spans.append((m.start(), m.end()))
-    for m in URL_RE.finditer(text):
-        if any(s <= m.start() and m.end() <= e for s, e in link_spans):
-            continue
-        url = m.group(0).rstrip(".,;:)")
-        doc = index.lookup(url)
-        if doc:
-            c.add(kind="document", title=doc["title"], url=doc.get("url") or url, doc_id=doc["doc_id"], source="answer", verified=True)
-        else:
-            c.add(kind="url", title=url, url=url, source="answer")
-    for m in DOC_PATH_RE.finditer(text):
-        doc = index.lookup(m.group(0))
-        if doc:
-            c.add(kind="document", title=doc["title"], url=doc.get("url"), doc_id=doc["doc_id"], source="answer", verified=True)
-    for m in DOC_FILE_RE.finditer(text):
-        doc = index.lookup(m.group(0))
-        if doc:
-            c.add(kind="document", title=doc["title"], url=doc.get("url"), doc_id=doc["doc_id"], source="answer", verified=True)
-    for m in TABLE_RE.finditer(text):
-        name = m.group(1).lower()
-        c.add(kind="table", title=f"corp_intel.{name}", source="answer", verified=name in index.tables)
-    return c.items
+    return c.finalize()
 
 
 def sanitize_answer(answer: str, index: _Index) -> str:
@@ -494,12 +508,59 @@ _ABSTAIN_PATTERNS = (
     "cannot verify",
     "can't provide",
     "cannot provide",
+    "contains no",
+    "no information",
 )
+_STRONG_ABSTAIN_PATTERNS = {
+    "not available",
+    "not in the snapshot",
+    "not in the corpus",
+    "not included",
+    "not disclosed",
+    "does not disclose",
+    "do not have access",
+    "don't have access",
+    "out of scope",
+    "outside the scope",
+    "not part of the snapshot",
+    "not in the available",
+    "no stock price",
+    "no closing",
+    "contains no",
+    "no information",
+}
 
 
-def _looks_like_abstention(answer: str) -> bool:
+def _looks_like_abstention(answer: str, *, has_citations: bool = False) -> bool:
     low = (answer or "").lower().replace("\u2019", "'").replace("\u2018", "'")
-    return any(p in low for p in _ABSTAIN_PATTERNS)
+    matched = [p for p in _ABSTAIN_PATTERNS if p in low]
+    if not matched:
+        return False
+    if any(p in _STRONG_ABSTAIN_PATTERNS for p in matched):
+        return True
+    return not has_citations
+
+
+def _is_meaningful_concept(title: str) -> bool:
+    text = str(title or "").strip()
+    if not text or len(text) < 3 or len(text) > 80:
+        return False
+    if text.startswith(("corp-intel-", "<", "http")) or text.lower().endswith(".md"):
+        return False
+    if any(ch in text for ch in (":", "/", "\\", "\n", "\t")):
+        return False
+    if re.search(r"[0-9a-f]{8,}", text.lower()) and "_" not in text:
+        return False
+    if "_" in text and "." in text:
+        return False
+    if not text[0].isalpha():
+        return False
+    if text.islower() and " " not in text:
+        return False
+    return True
+
+
+_CITATION_LIMITS = {"document": 6, "table": 4, "concept": 3, "url": 4, "reference": 2}
 
 
 def _env(name: str, default: str = "") -> str:
@@ -554,7 +615,14 @@ def _result_for_arm(
     arn: str | None,
 ) -> dict[str, Any]:
     answer = sanitize_answer(parsed.get("text") or "", index)
-    citations = extract_citations(answer, parsed.get("tool_results") or [], index) if answer else []
+    answer_citations = extract_citations(answer, [], index, include_tool=False) if answer else []
+    abstention = _looks_like_abstention(answer, has_citations=bool(answer_citations)) if answer else False
+    if not answer:
+        citations = []
+    elif abstention:
+        citations = answer_citations
+    else:
+        citations = extract_citations(answer, parsed.get("tool_results") or [], index)
     calls = parsed.get("tool_calls") or []
     names: list[str] = []
     for call in calls:
@@ -588,7 +656,7 @@ def _result_for_arm(
         "completed": bool(parsed.get("completed")),
         "ok": bool(parsed.get("completed")) and not error,
         "timed_out": bool(parsed.get("timed_out")),
-        "abstention_suspected": _looks_like_abstention(answer) if answer else False,
+        "abstention_suspected": abstention,
         "error": error,
         "attempt_count": 1,
         "harness_arn": None if arn is None else "configured",

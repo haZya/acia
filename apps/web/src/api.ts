@@ -43,6 +43,31 @@ async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
   return payload as T;
 }
 
+async function sha256Hex(text: string): Promise<string> {
+  // CloudFront OAC to a Lambda Function URL requires the viewer to send the
+  // payload hash in x-amz-content-sha256 for POST/PUT; browsers cannot sign
+  // SigV4 themselves, but Web Crypto can compute this hash. Local FastAPI
+  // simply ignores the extra header.
+  if (typeof globalThis.crypto === 'undefined' || !globalThis.crypto.subtle) {
+    return '';
+  }
+  const bytes = new TextEncoder().encode(text);
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+async function postJson<T>(url: string, payload: unknown, signal?: AbortSignal): Promise<T> {
+  const body = JSON.stringify(payload);
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  const hash = await sha256Hex(body);
+  if (hash) {
+    headers['x-amz-content-sha256'] = hash;
+  }
+  return request<T>(url, { method: 'POST', headers, body, signal });
+}
+
 export function fetchStatus(signal?: AbortSignal): Promise<StatusResponse> {
   return request<StatusResponse>('/api/status', { method: 'GET', signal });
 }
@@ -51,22 +76,12 @@ export function askQuestion(
   payload: { question: string; arm: string; model?: string },
   signal?: AbortSignal,
 ): Promise<AskResponse> {
-  return request<AskResponse>('/api/ask', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-    signal,
-  });
+  return postJson<AskResponse>('/api/ask', payload, signal);
 }
 
 export function compareArms(
   payload: { question: string; arms?: string[]; model?: string },
   signal?: AbortSignal,
 ): Promise<CompareResponse> {
-  return request<CompareResponse>('/api/compare', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-    signal,
-  });
+  return postJson<CompareResponse>('/api/compare', payload, signal);
 }
