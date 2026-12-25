@@ -1,24 +1,17 @@
 #!/usr/bin/env python3
 """CloudWatch Transaction Search toggle for the ACIA PoC.
 
-Transaction Search is an ACCOUNT- and REGION-wide setting that switches X-Ray
-span ingestion to CloudWatch Logs collection mode. The PoC records its
-pre-state in artifacts/phase0/tracing-pre-state.json and:
+Transaction Search is an account- and region-wide setting. The recorded pre-state
+lives in artifacts/preflight/tracing-pre-state.json:
 
-  * `on`  only enables it when the recorded pre-state was NOT already
-          CloudWatchLogs. If it was already on, the account setting is left
-          untouched (reported as "leave-account-setting").
-  * `off` turns the destination back to XRay only when the PoC enabled it
-          (pre-state was XRay). If pre-state was already CloudWatchLogs, the
-          account setting is left untouched. It also removes the
-          TransactionSearchXRayAccess Logs resource policy only if this PoC
-          created it, and deletes Transaction Search log groups only when
-          --delete-owned-log-groups is passed and the state proves the PoC
-          created them.
+  * `on` enables it only when the recorded pre-state was not already
+    CloudWatchLogs; otherwise the account setting is left untouched.
+  * `off` restores XRay only when this project enabled it, removes the
+    TransactionSearchXRayAccess logs resource policy only if this project created
+    it, and deletes owned log groups only with --delete-owned-log-groups when the
+    local state proves this project created them.
 
-Every command defaults to a DRY RUN; pass --apply to mutate.
-Run this script only after explicit approval (it changes account-wide settings
-when it applies changes).
+Dry run by default; `--apply` mutates account settings.
 """
 from __future__ import annotations
 
@@ -31,11 +24,10 @@ from pathlib import Path
 from typing import Any
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-PRE_STATE_REL = Path("artifacts/phase0/tracing-pre-state.json")
+PRE_STATE_REL = Path("artifacts/preflight/tracing-pre-state.json")
 STATE_REL = Path("artifacts/tracing-state.json")
 POLICY_NAME = "TransactionSearchXRayAccess"
-# Verified against the AWS docs (Enable-TransactionSearch.html, checked 2026-12-20):
-# the spans log group is named `aws/spans` (no leading slash); the Application
+# The spans log group is named `aws/spans` (no leading slash); the Application
 # Signals data log group is `/aws/application-signals/data`.
 SPANS_LOG_GROUP = "aws/spans"
 APP_SIGNALS_LOG_GROUP = "/aws/application-signals/data"
@@ -253,7 +245,7 @@ def apply_off(
     )
     if action == "leave-account-setting":
         print(
-            "tracing-off: Transaction Search was already CloudWatchLogs before Phase 0; "
+            "tracing-off: Transaction Search was already CloudWatchLogs in the recorded pre-state; "
             "leaving the account setting untouched (only PoC-owned resources are cleaned by make down)."
         )
         save_state(state, root)

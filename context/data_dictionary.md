@@ -141,7 +141,7 @@ Curated corporate events index: 59 items, all `confidence = VERIFIED`, stored in
 
 ## Document corpus (Managed Knowledge Base, public data source)
 
-- 106 public documents: SEC filings and exhibits (3 Forms 10-K, 4 Forms 10-Q, 8 earnings 8-K Exhibit 99.1 releases, 1 DEF 14A proxy, 9 non-earnings 8-K primary documents), 61 Press Center press releases, and 20 About Amazon News posts. Three synthetic restricted notes exist in a separate ACL-enabled data source and are not visible without an end-user identity; in Phases 1-3 do not claim access to them and abstain if asked about internal/restricted notes.
+- 106 public documents: SEC filings and exhibits (3 Forms 10-K, 4 Forms 10-Q, 8 earnings 8-K Exhibit 99.1 releases, 1 DEF 14A proxy, 9 non-earnings 8-K primary documents), 61 Press Center press releases, and 20 About Amazon News posts. Three synthetic restricted notes exist in a separate ACL-enabled data source and are not visible without an authorized end-user identity; do not claim access to them and abstain if asked about internal/restricted notes.
 - Document ids (paths in the KB) are stable and appear in citations, e.g. `public/sec/10k/AMZN_10-K_FY2025_2026-02-06.md`, `public/sec/10q/AMZN_10-Q_Q3_2026_2026-10-30.md`, `public/sec/8k/AMZN_8-K_2026-10-29_EARNINGS_EX991.md`, `public/sec/proxy/AMZN_DEF14A_2026-04-09.md`, and `public/news/...` or `public/press/...`.
 - Metadata attributes on documents include `doc_type` (`10-K`, `10-Q`, `8-K-earnings`, `DEF 14A`, `press-release`, `news-post`, `synthetic-internal-note`), `company`, `fiscal_year`, `fiscal_period`, `published_date` (number YYYYMMDD), `source_url`, `accession_number` when applicable, and `sensitivity` (`public` or `synthetic-restricted`).
 - Use documents for narrative evidence: management commentary, drivers, risk factors, compensation, quotes, and announcements. Use the structured tables for reported numeric values; do not compute figures from HTML tables in documents when a structured table has the fact.
@@ -159,4 +159,4 @@ Curated corporate events index: 59 items, all `confidence = VERIFIED`, stored in
 - Human reviewer sign-off for segment rows and golden-set freeze is pending; rows carry automated cross-check plus agent review identifiers.
 - ACQUISITION has only 4 events in the snapshot (MGM, One Medical, iRobot, Globalstar); do not invent additional acquisitions. CAPITAL_RETURN has no rows.
 - The snapshot excludes real-time stock prices, market data, and private board discussions; abstain on those questions and explain what is not in the corpus.
-- The three synthetic restricted notes are not part of the public Phase 1-3 corpus; do not summarize them or reveal their contents.
+- The three synthetic restricted notes are not part of the public corpus; do not summarize them or reveal their contents.

@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""Phase 4 ACL verification matrix for Managed KB and AWS Context (direct SDK calls).
+"""ACL verification matrix for Managed KB and AWS Context (direct SDK calls).
 
-Default mode is a DRY RUN. Pass --apply only after explicit approval: this calls
-Bedrock Managed KB Retrieve/GetDocumentContent and Context SearchAgentContext /
-AgenticRetrieveStream with per-user identity-enhanced sessions (paid data-plane
-and Context agent-unit consumption; no LLM judge or harness invocations).
+Dry run by default; `--apply` calls Bedrock Managed KB Retrieve/GetDocumentContent
+and Context SearchAgentContext / AgenticRetrieveStream with per-role
+identity-enhanced sessions (paid data-plane calls; no judge or harness).
 
 Identity sessions come from local SSO profiles mapped per logical role in the
 gitignored config/local/acl-users.yaml (`profiles:`), env ACIA_ANALYST_PROFILE /
@@ -15,7 +14,7 @@ G1-G3 expectations are read from evals/golden_set.yaml (`acl_expectations`):
   analyst: G1 deny, G2 allow, G3 deny
   lead:    G1 allow, G2 allow, G3 allow
   baseline/public: deny all restricted documents
-Checks are deterministic marker/document-path/leakage checks; no judge model is used.
+Checks are deterministic marker/document-path/leakage checks.
 """
 from __future__ import annotations
 
@@ -42,7 +41,7 @@ from identity_config import load_acl_profiles
 
 GOLDEN_SET_PATH = PROJECT_ROOT / "evals" / "golden_set.yaml"
 CONTEXT_STATE_PATH = PROJECT_ROOT / "artifacts" / "context-state.json"
-PHASE4_ARTIFACTS = PROJECT_ROOT / "artifacts" / "phase4"
+IDENTITY_ARTIFACTS = PROJECT_ROOT / "artifacts" / "identity"
 ROLES = ("baseline", "analyst", "lead")
 EXPECTATION_ROLES = ("analyst", "lead")
 ACL_CQ_IDS = ("G1", "G2", "G3")
@@ -310,7 +309,7 @@ def _caller_fingerprint(session) -> tuple[str, str]:
 
 def _write_markdown(path: Path, report: dict[str, Any]) -> None:
     lines = [
-        "# Phase 4 ACL matrix (sanitized)",
+        "# ACL matrix (sanitized)",
         "",
         f"Checked: {report.get('checked_at')}; region: {report.get('region')}; KB mode: `{report.get('kb_user_context_mode')}`.",
         "Synthetic restricted documents only; deterministic allow/deny/leakage checks; no judge model.",
@@ -333,7 +332,7 @@ def _write_markdown(path: Path, report: dict[str, Any]) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Phase 4 ACL matrix: Managed KB + Context identity-aware retrieval")
+    parser = argparse.ArgumentParser(description="ACL matrix: Managed KB + Context identity-aware retrieval")
     parser.add_argument("--apply", action="store_true", help="actually call AWS KB/Context retrieval (default: dry run)")
     parser.add_argument("--region", default="us-east-1")
     parser.add_argument("--analyst-profile", default=None)
@@ -342,7 +341,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--skip-context", action="store_true", help="KB checks only (no Context search/agentic calls)")
     parser.add_argument("--kb-id", default=None)
     parser.add_argument("--context-id", default=None)
-    parser.add_argument("--out-dir", default=str(PHASE4_ARTIFACTS))
+    parser.add_argument("--out-dir", default=str(IDENTITY_ARTIFACTS))
     parser.add_argument("--max-iterations", type=int, default=12)
     args = parser.parse_args(argv)
 

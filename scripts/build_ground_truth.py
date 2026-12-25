@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Build the Phase 1 draft golden set (evals/golden_set.yaml) + ground-truth SQL.
+"""Build the golden set (evals/golden_set.yaml) and ground-truth SQL.
 
 Numeric answers are computed from the curated snapshot tables (never from model
-memory). Narrative assertions are drafted with citations to frozen snapshot docs
-and are finalized in Phase 2 before the Phase 3 freeze.
+memory). Narrative assertions are drafted with citations to frozen snapshot docs.
+Use --freeze to write the frozen v1.0 set and metadata.
 
 Outputs:
-  evals/golden_set.yaml            (38 CQs, draft v0.1)
+  evals/golden_set.yaml
   evals/golden_set_meta.yaml
   evals/gt/*.sql                   (verified against curated Parquet with DuckDB)
-  artifacts/phase1/golden_set_meta.json
+  artifacts/data/golden_set_meta.json
 """
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ getcontext().prec = 28
 CURATED = PROJECT_ROOT / "data" / "curated"
 EVALS = PROJECT_ROOT / "evals"
 GT_DIR = EVALS / "gt"
-ARTIFACTS = PROJECT_ROOT / "artifacts" / "phase1"
+ARTIFACTS = PROJECT_ROOT / "artifacts" / "data"
 
 USD_B = Decimal(1_000_000_000)
 D = Decimal
@@ -1504,16 +1504,16 @@ def main(argv: list[str] | None = None) -> int:
     golden_path = Path(args.out)
     if args.freeze:
         header = (
-            "# ACIA golden set - FROZEN v1.0 (Phase 3).\n"
+            "# ACIA golden set - FROZEN v1.0.\n"
             "# Numeric entries are computed from the frozen 2026-12-19 snapshot; narrative assertions\n"
-            "# cite snapshot documents. Frozen unchanged after Phase 2 smoke runs; factual corrections\n"
-            "# require a version bump. ACL items use logical roles/placeholders only; no real emails.\n"
+            "# cite snapshot documents. Factual corrections require a version bump.\n"
+            "# ACL items use logical roles/placeholders only; no real emails.\n"
         )
     else:
         header = (
-            "# ACIA golden set - Phase 1 DRAFT (v0.1).\n"
+            "# ACIA golden set - DRAFT (v0.1).\n"
             "# Numeric entries are computed from the frozen 2026-12-19 snapshot; narrative assertions\n"
-            "# are drafted with citations and are finalized in Phase 2 before the Phase 3 freeze.\n"
+            "# cite snapshot documents. Freeze the set after retrieval-smoke validation.\n"
             "# ACL items use logical roles/placeholders only; no real emails.\n"
         )
     body = yaml.safe_dump(cqs, sort_keys=False, allow_unicode=True, width=120)
@@ -1522,7 +1522,7 @@ def main(argv: list[str] | None = None) -> int:
     manifest = load_manifest("2026-12-19") or {}
     meta = {
         "golden_set_version": "1.0" if args.freeze else "0.1-draft",
-        "status": "frozen_phase3" if args.freeze else "draft_phase1",
+        "status": "frozen" if args.freeze else "draft",
         "generated_at": utc_now(),
         "frozen_at": utc_now() if args.freeze else None,
         "snapshot_id": "2026-12-19",
@@ -1536,9 +1536,9 @@ def main(argv: list[str] | None = None) -> int:
         "sql_verification": {k: {"ok": v["ok"], "row_count": v["row_count"]} for k, v in meta_extra["sql_results"].items()},
         "notes": [
             (
-                "Frozen v1.0 before Phase 3 evaluation: no question, assertion, numeric or ground-truth changes after Phase 2 smoke; factual corrections require a version bump."
+                "Frozen v1.0 before evaluation: no question, assertion, numeric or ground-truth changes after retrieval smoke; factual corrections require a version bump."
                 if args.freeze
-                else "Draft only: freeze after Phase 2 smoke runs; version bump required for factual corrections."
+                else "Draft only: freeze after retrieval-smoke validation; version bump required for factual corrections."
             ),
             "Q4 2025 consolidated net sales and capex are derived as FY annual fact minus 9-month YTD fact (no standalone Q4 XBRL fact in companyfacts).",
             "Point-in-time E1 filters filed_date <= cutoff before selecting the latest period; the global is_latest_for_period flag alone is insufficient for point-in-time queries.",

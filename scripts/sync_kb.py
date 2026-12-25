@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Trigger Managed KB ingestion for both data sources, poll, and smoke-test retrieval.
 
-Default mode is a DRY RUN. Pass --apply only after explicit approval (paid/mutating
-AWS calls: StartIngestionJob and Retrieve).
+Dry run by default; `--apply` starts ingestion jobs and runs Retrieve smoke calls.
 
 Verification:
   * public data source ingestion completes with zero failed documents;
@@ -22,7 +21,7 @@ from typing import Any
 from aws_state import STACK_NAME, fetch_and_save_stack_outputs, load_stack_outputs, require_outputs
 from common import PROJECT_ROOT, load_config, make_boto3_session, resolve_aws_profile, utc_now, write_json
 
-PHASE1_ARTIFACTS = PROJECT_ROOT / "artifacts" / "phase1"
+DATA_ARTIFACTS = PROJECT_ROOT / "artifacts" / "data"
 RESTRICTED_PROBES = [
     ("ir_prep_note", "Project Bluebird margin bridge before mix neighbourhood speed density"),
     ("deal_desk_memo", "Project Alder Northwind Robotics $1.85 billion $46.25 per share"),
@@ -288,8 +287,8 @@ def main(argv: list[str] | None = None) -> int:
             "all_indexed": all_indexed,
             "statuses": docs["statuses"],
         }
-        (PHASE1_ARTIFACTS).mkdir(parents=True, exist_ok=True)
-        write_json(PHASE1_ARTIFACTS / f"kb_documents_{label}.json", docs)
+        (DATA_ARTIFACTS).mkdir(parents=True, exist_ok=True)
+        write_json(DATA_ARTIFACTS / f"kb_documents_{label}.json", docs)
         print(f"  {label}: listed documents={docs['count']} expected={expected} statuses={docs['statuses']}")
         if not all_indexed:
             ok = False
@@ -308,13 +307,13 @@ def main(argv: list[str] | None = None) -> int:
         and smoke["restricted_no_identity"]["ok"] and restricted_ready
     )
     report["completed_at"] = utc_now()
-    write_json(PHASE1_ARTIFACTS / "kb_sync.json", report)
+    write_json(DATA_ARTIFACTS / "kb_sync.json", report)
     print(
         f"Smoke: public_ok={smoke['public_query']['ok']} metadata_ok={smoke['metadata_query']['ok']} "
         f"restricted_hits_without_identity={smoke['restricted_no_identity']['restricted_hits']} "
         f"restricted_corpus_verified={restricted_ready}"
     )
-    print(f"Report: artifacts/phase1/kb_sync.json (ok={report['ok']})")
+    print(f"Report: artifacts/data/kb_sync.json (ok={report['ok']})")
     return 0 if report["ok"] else 1
 
 

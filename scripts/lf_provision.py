@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Phase 4 Lake Formation lite spike for S3 Tables (structured data).
+"""Optional Lake Formation spike for S3 Tables (structured data).
 
-Default mode is a DRY RUN. Pass --apply only after explicit approval:
+Dry run by default; `--apply` supports:
   setup   register the S3 Tables bucket data location with Lake Formation
           using the stack's LakeFormationS3TablesRoleArn and switch the
           s3tablescatalog federated catalog to Lake Formation access control
           (empty database/table default permissions).
-  grants  grant table-level SELECT/DESCRIBE in Lake Formation to the two IAM
+  grants  grant table-level SELECT/DESCRIBE in Lake Formation to the IAM
           Identity Center test users (enhanced TIP user principals), one
           different S3 Tables table per user. The Context data-access role
           receives no table grants, so non-TIP structured calls return no data
@@ -17,7 +17,7 @@ Default mode is a DRY RUN. Pass --apply only after explicit approval:
           by scripts/teardown.py before stack deletion.
 
 Real account IDs, ARNs, emails, usernames and profile names are never printed
-or stored in reports; untracked state lives in artifacts/phase4/lf-state.json.
+or stored in reports; untracked state lives in artifacts/identity/lf-state.json.
 """
 from __future__ import annotations
 
@@ -43,8 +43,8 @@ from context_provision import (
 )
 from identity_config import resolve_identity_store_arn
 
-PHASE4_ARTIFACTS = PROJECT_ROOT / "artifacts" / "phase4"
-LF_STATE_PATH = PHASE4_ARTIFACTS / "lf-state.json"
+IDENTITY_ARTIFACTS = PROJECT_ROOT / "artifacts" / "identity"
+LF_STATE_PATH = IDENTITY_ARTIFACTS / "lf-state.json"
 NAMESPACE = "corp_intel"
 
 # Demonstration matrix: one table per test user. Each user is denied on the
@@ -456,7 +456,7 @@ def cleanup_lf(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Phase 4 Lake Formation S3 Tables lite spike provisioning")
+    parser = argparse.ArgumentParser(description="Lake Formation S3 Tables spike provisioning")
     parser.add_argument("--apply", action="store_true", help="actually mutate AWS (default: dry run)")
     parser.add_argument("--region", default="us-east-1")
     parser.add_argument("--profile", default=None)

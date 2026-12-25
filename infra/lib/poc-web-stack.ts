@@ -7,7 +7,7 @@ import * as s3 from 'aws-cdk-lib/aws-s3';
 import { Construct } from 'constructs';
 
 /**
- * Optional Phase 5 hosted React UI stack (`ENABLE_HOSTED_UI=false` by default).
+ * Optional hosted React UI stack (`ENABLE_HOSTED_UI=false` by default).
  *
  * - Private S3 bucket with CloudFront Origin Access Control (block public access).
  * - The same React SPA build served at `/` (uploaded by scripts/deploy_web.py).
@@ -25,10 +25,8 @@ export class PocWebStack extends Stack {
     super(scope, id, props);
 
     const project = 'corp-intel-poc';
-    const phase = process.env.ACIA_PHASE ?? '5';
     Tags.of(this).add('project', project);
     Tags.of(this).add('env', 'poc');
-    Tags.of(this).add('phase', phase);
 
     const account = this.account;
     const region = this.region;
@@ -63,7 +61,7 @@ export class PocWebStack extends Stack {
 
     const apiFunction = new lambda.Function(this, 'WebApiFunction', {
       functionName: `${project}-web-api`,
-      description: 'ACIA optional hosted public-corpus demo API (Phase 5 PocWebStack)',
+      description: 'ACIA optional hosted public-corpus demo API (PocWebStack)',
       runtime: lambda.Runtime.PYTHON_3_12,
       architecture: lambda.Architecture.X86_64,
       handler: 'handler.lambda_handler',
@@ -76,8 +74,8 @@ export class PocWebStack extends Stack {
         ACIA_HOSTED_MODE: 'true',
       },
     });
-    // InvokeHarness authorizes through bedrock-agentcore:InvokeAgentRuntime at runtime
-    // (verified live in the Phase 5 hosted smoke); allow both for forward compatibility.
+    // InvokeHarness authorizes through bedrock-agentcore:InvokeAgentRuntime at runtime;
+    // allow both actions for forward compatibility.
     apiFunction.addToRolePolicy(
       new iam.PolicyStatement({
         actions: ['bedrock-agentcore:InvokeHarness', 'bedrock-agentcore:InvokeAgentRuntime'],

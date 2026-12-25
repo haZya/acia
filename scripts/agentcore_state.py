@@ -33,7 +33,7 @@ AGENTCORE_CDK_DIR = AGENTCORE_PROJECT_DIR / "cdk"
 AGENTCORE_STATE_PATH = PROJECT_ROOT / "artifacts" / "agentcore-state.json"
 CONTEXT_STATE_PATH = PROJECT_ROOT / "artifacts" / "context-state.json"
 STACK_OUTPUTS_PATH = PROJECT_ROOT / "artifacts" / "stack-outputs.json"
-PHASE3_ARTIFACTS = PROJECT_ROOT / "artifacts" / "phase3"
+AGENTCORE_ARTIFACTS = PROJECT_ROOT / "artifacts" / "agentcore"
 
 PROJECT_NAME = "CorpIntelAssistant"
 TARGET_NAME = "default"

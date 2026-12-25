@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build and print the deterministic Phase 1 snapshot plan (no downloads).
+"""Build and print the deterministic snapshot plan (no downloads).
 
 Reads cached SEC metadata from data/raw/sec/ (submissions.json, companyfacts.json,
 and index/<accession>.json for earnings 8-K exhibits). If metadata is missing, run

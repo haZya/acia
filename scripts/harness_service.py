@@ -39,7 +39,7 @@ KB_DOCS_MANIFEST_PATH = PROJECT_ROOT / "data" / "kb" / "kb_docs_manifest.json"
 STACK_OUTPUTS_PATH = PROJECT_ROOT / "artifacts" / "stack-outputs.json"
 CONTEXT_STATE_PATH = PROJECT_ROOT / "artifacts" / "context-state.json"
 AGENTCORE_STATE_PATH = PROJECT_ROOT / "artifacts" / "agentcore-state.json"
-KB_SYNC_PATH = PROJECT_ROOT / "artifacts" / "phase1" / "kb_sync.json"
+KB_SYNC_PATH = PROJECT_ROOT / "artifacts" / "data" / "kb_sync.json"
 
 DEFAULT_MAX_TOOL_RESULT_CHARS = 250_000
 MAX_QUESTION_CHARS = 2000
@@ -196,8 +196,8 @@ def load_deployment_state(root: Path = PROJECT_ROOT) -> dict[str, Any]:
         "stack_outputs": _load_json(root / "artifacts" / "stack-outputs.json"),
         "context_state": _load_json(root / "artifacts" / "context-state.json"),
         "agentcore_state": _load_json(root / "artifacts" / "agentcore-state.json"),
-        "kb_sync": _load_json(root / "artifacts" / "phase1" / "kb_sync.json"),
-        "teardown_report": _load_json(root / "artifacts" / "phase1" / "teardown_report.json"),
+        "kb_sync": _load_json(root / "artifacts" / "data" / "kb_sync.json"),
+        "teardown_report": _load_json(root / "artifacts" / "teardown_report.json"),
         "marker": read_deployment_status(root),
     }
 
@@ -211,8 +211,8 @@ def is_deployed(state: dict[str, Any]) -> bool:
         return bool(marker.get("deployed")) and bool(harnesses)
     if not harnesses:
         return False
-    # Legacy artifacts (pre Phase 5 marker): a newer successful teardown report
-    # means the recorded AgentCore state is stale.
+    # Artifacts from before deployment markers existed carry no "deployed" field;
+    # a newer successful teardown report means the recorded AgentCore state is stale.
     teardown = state.get("teardown_report") or {}
     if teardown.get("completed_at") and teardown.get("ok"):
         fetched = str((state.get("agentcore_state") or {}).get("fetched_at") or "")

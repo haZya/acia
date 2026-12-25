@@ -1,17 +1,13 @@
 #!/usr/bin/env python3
-"""Tear down the ACIA PoC stack cleanly (export-safe teardown + tracing post-state).
+"""Tear down the ACIA stack cleanly and restore account pre-states.
 
-Default mode is a DRY RUN. Pass --apply only after explicit approval.
-Order:
-  1. Delete ACIA-owned AWS Context resources (Agent Context -> curation
-     policies -> connections -> custom ontologies; async waits).
-  2. Empty versioned raw + KB S3 buckets (all object versions/delete markers).
-  3. Delete Iceberg tables in the S3 Tables namespace (created by PyIceberg, not CFN).
-  4. cdk destroy PocDataStack and wait for DELETE_COMPLETE.
-  5. Verify no corp-intel-poc-* S3/S3 Tables/DynamoDB/Glue/KB/IAM or ACIA-owned
-     Context resources remain.
-  6. Apply tracing post-state rule via toggle_tracing.py off --apply (no-op if pre-state XRay and already off).
-Local snapshot/curated/KB/artifacts/context-state remain so `make up` can rebuild.
+Dry run by default; pass --apply (with explicit approval) to delete resources.
+Order: optional hosted UI stack, Gateway policies and AgentCore stack plus PoC-owned
+log groups, Context resources, optional Lake Formation cleanup, empty versioned
+buckets and delete Iceberg tables, destroy PocDataStack, delete the PoC-created Glue
+s3tablescatalog federated catalog, verify cleanup, then restore the Glue catalog
+discovery and Transaction Search pre-states.
+Local snapshot, curated data, KB docs and state stay untracked so `make up` can rebuild.
 """
 from __future__ import annotations
 
@@ -46,15 +42,12 @@ from context_provision import (
     verify_context_clean,
 )
 
-PHASE1_ARTIFACTS = PROJECT_ROOT / "artifacts" / "phase1"
-PHASE3_ARTIFACTS = PROJECT_ROOT / "artifacts" / "phase3"
-PHASE4_ARTIFACTS = PROJECT_ROOT / "artifacts" / "phase4"
-PHASE5_ARTIFACTS = PROJECT_ROOT / "artifacts" / "phase5"
+ARTIFACTS_DIR = PROJECT_ROOT / "artifacts"
 INFRA_DIR = PROJECT_ROOT / "infra"
 CDK_STACK_ID = "PocDataStack"
 AGENTCORE_STACK_NAME = "AgentCore-CorpIntelAssistant-default"
 AGENTCORE_STATE_PATH = PROJECT_ROOT / "artifacts" / "agentcore-state.json"
-AGENTCORE_EVAL_LOG_PREFIX = "/acia/phase3/eval-"
+AGENTCORE_EVAL_LOG_PREFIX = "/acia/eval-"
 WEB_STACK_NAME = "corp-intel-poc-web"
 WEB_LOG_GROUP_PREFIX = "/aws/lambda/corp-intel-poc-web"
 
@@ -66,7 +59,6 @@ def _cdk_env(region: str, profile: str | None) -> dict[str, str]:
     env["AWS_REGION"] = region
     env["AWS_DEFAULT_REGION"] = region
     env["CDK_DEFAULT_REGION"] = region
-    env["ACIA_PHASE"] = os.environ.get("ACIA_PHASE", "2")
     env["ENABLE_HOSTED_UI"] = "false"  # PocDataStack only; web stack is deleted directly
     env.pop("CDK_DEFAULT_ACCOUNT", None)
     env.pop("ACIA_SKIP_KB_DATA_SOURCES", None)
@@ -140,7 +132,7 @@ def empty_bucket_plain(s3, bucket: str) -> int:
 
 
 def cleanup_web_stack(session, *, timeout: int = 1200) -> dict[str, Any]:
-    """Delete the optional Phase 5 hosted UI stack, empty its bucket and remove its log groups."""
+    """Delete the optional hosted UI stack, empty its bucket and remove its log groups."""
     cfn = session.client("cloudformation")
     s3 = session.client("s3")
     logs = session.client("logs")
@@ -619,7 +611,7 @@ def main(argv: list[str] | None = None) -> int:
         sys.stderr.reconfigure(errors="replace")
     except Exception:  # noqa: BLE001 - non-reconfigurable stream in tests/pipes
         pass
-    parser = argparse.ArgumentParser(description="Tear down the Phase 1 data stack")
+    parser = argparse.ArgumentParser(description="Tear down the ACIA stack")
     parser.add_argument("--apply", action="store_true", help="actually delete/empty AWS resources (default: dry run)")
     parser.add_argument("--region", default="us-east-1")
     parser.add_argument("--profile", default=None)
@@ -632,8 +624,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if not args.apply:
         print("DRY RUN: ACIA teardown sequence (no AWS calls):")
-        print("  0. delete Phase 4 Gateway policy policies, then delete AgentCore CDK stack (gateways/harnesses/policy engine) and PoC-owned harness runtime + evaluation log groups")
-        print("  0b. if present, empty and delete the optional Phase 5 hosted UI stack (PocWebStack) and its Lambda log groups")
+        print("  0. delete Gateway policy policies, then delete AgentCore CDK stack (gateways/harnesses/policy engine) and PoC-owned harness runtime + evaluation log groups")
+        print("  0b. if present, empty and delete the optional hosted UI stack (PocWebStack) and its Lambda log groups")
         print("  1. delete ACIA-owned Context resources (Agent Context, curation policy, connections, custom ontologies) and wait")
         print("  2. empty versioned raw and KB S3 buckets (all versions/delete markers)")
         print("  2b. Lake Formation cleanup (if configured): revoke demo grants, restore IAM catalog defaults, deregister S3 Tables location")
@@ -657,7 +649,7 @@ def main(argv: list[str] | None = None) -> int:
 
     # 0b. Optional hosted UI stack (independent of data/AgentCore stacks).
     if not args.skip_web:
-        print("Deleting optional Phase 5 hosted UI stack (PocWebStack) if present...")
+        print("Deleting optional hosted UI stack (PocWebStack) if present...")
         web_cleanup = cleanup_web_stack(session)
         report["steps"]["web_cleanup"] = web_cleanup
         print(
@@ -668,7 +660,7 @@ def main(argv: list[str] | None = None) -> int:
 
     # 0. AgentCore stack + harness/eval log groups first (harnesses/gateways).
     if not args.skip_agentcore:
-        print("Deleting Phase 4 Gateway policy policies before AgentCore stack teardown...")
+        print("Deleting Gateway policies before AgentCore stack teardown...")
         try:
             from policy_provision import main as policy_main
 
@@ -724,7 +716,7 @@ def main(argv: list[str] | None = None) -> int:
             raise
 
     s3 = session.client("s3")
-    # Clean up the optional Phase 4 Lake Formation spike while the table bucket and
+    # Clean up the optional Lake Formation spike while the table bucket and
     # catalog still exist: revoke user grants, restore IAM catalog defaults and
     # deregister the S3 Tables location before S3 Tables objects and the stack go.
     from lf_provision import cleanup_lf
@@ -798,7 +790,7 @@ def main(argv: list[str] | None = None) -> int:
 
     glue_post = apply_glue_discovery_post_state(
         session.client("glue"),
-        PROJECT_ROOT / "artifacts" / "phase2" / "glue-discovery-pre-state.json",
+        PROJECT_ROOT / "artifacts" / "context" / "glue-discovery-pre-state.json",
     )
     report["steps"]["glue_discovery_post_state"] = glue_post
     print(f"Glue catalog discovery post-state: {glue_post}")
@@ -819,23 +811,9 @@ def main(argv: list[str] | None = None) -> int:
     else:
         # Never leave stale local state claiming the stack is still active.
         write_deployment_status(PROJECT_ROOT, deployed=False, region=args.region)
-    PHASE1_ARTIFACTS.mkdir(parents=True, exist_ok=True)
-    write_json(PHASE1_ARTIFACTS / "teardown_report.json", report)
-    from context_provision import PHASE2_ARTIFACTS
-
-    PHASE2_ARTIFACTS.mkdir(parents=True, exist_ok=True)
-    write_json(PHASE2_ARTIFACTS / "teardown_report.json", report)
-    PHASE3_ARTIFACTS.mkdir(parents=True, exist_ok=True)
-    write_json(PHASE3_ARTIFACTS / "teardown_report.json", report)
-    PHASE4_ARTIFACTS.mkdir(parents=True, exist_ok=True)
-    write_json(PHASE4_ARTIFACTS / "teardown_report.json", report)
-    PHASE5_ARTIFACTS.mkdir(parents=True, exist_ok=True)
-    write_json(PHASE5_ARTIFACTS / "teardown_report.json", report)
-    print(
-        "Teardown report: artifacts/phase1/teardown_report.json, artifacts/phase2/teardown_report.json, "
-        "artifacts/phase3/teardown_report.json, artifacts/phase4/teardown_report.json and "
-        f"artifacts/phase5/teardown_report.json (ok={report['ok']})"
-    )
+    ARTIFACTS_DIR.mkdir(parents=True, exist_ok=True)
+    write_json(ARTIFACTS_DIR / "teardown_report.json", report)
+    print(f"Teardown report: artifacts/teardown_report.json (ok={report['ok']})")
     return 0 if report["ok"] else 1
 
 

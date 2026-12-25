@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Direct AWS Context smoke validation for the 12 core competency questions.
 
-Default mode is a DRY RUN (no AWS calls). Pass --apply only after explicit
-approval: agentic retrieval and ExecuteSql are paid AWS Context data-plane calls.
+Dry run by default (no AWS calls); `--apply` runs paid AWS Context data-plane calls.
 
 What it does with --apply:
   1. Graph checks: SearchAgentContext for ontology concepts, tables, events and
@@ -15,11 +14,11 @@ What it does with --apply:
      citations, retrieved context, trace event counts, and latency.
   4. Local heuristics: citation presence, numeric checks from the golden set,
      required-source mentions, and abstention detection for G4. These are smoke
-     indicators, not the Phase 3 evaluation scorer.
+     indicators, not the harness evaluation scorer.
 
 Outputs (untracked, sanitized):
-  artifacts/phase2/context_smoke.json
-  artifacts/phase2/context_smoke.md
+  artifacts/context/context_smoke.json
+  artifacts/context/context_smoke.md
 """
 from __future__ import annotations
 
@@ -48,7 +47,7 @@ from common import (
 from context_provision import (
     AGENT_CONTEXT_NAME,
     CONNECTION_NAMES,
-    PHASE2_ARTIFACTS,
+    CONTEXT_ARTIFACTS,
     STATE_PATH,
     _list_all,
     _redacted_json,
@@ -61,8 +60,8 @@ from context_provision import (
 )
 
 GOLDEN_SET_PATH = PROJECT_ROOT / "evals" / "golden_set.yaml"
-SMOKE_JSON = PHASE2_ARTIFACTS / "context_smoke.json"
-SMOKE_MD = PHASE2_ARTIFACTS / "context_smoke.md"
+SMOKE_JSON = CONTEXT_ARTIFACTS / "context_smoke.json"
+SMOKE_MD = CONTEXT_ARTIFACTS / "context_smoke.md"
 RENDERED_QUERIES_PATH = PROJECT_ROOT / "artifacts" / "context" / "query_examples.rendered.sql"
 
 # Table + document aliases used only for the local source-hit heuristic.
@@ -834,8 +833,8 @@ def run_agentic_cq(client, agent_context_id: str, cq: dict[str, Any], *, max_ite
 
 
 def _estimate_agent_units(agentic_calls: int, search_calls: int, traverse_calls: int) -> dict[str, Any]:
-    # Conservative estimate from the public AWS Context pricing anchors used in
-    # the plan: 3,750 trial agent units ~= 2,700 agentic retrieval calls,
+    # Conservative estimate from public AWS Context pricing anchors:
+    # 3,750 trial agent units ~= 2,700 agentic retrieval calls,
     # 20,000 graph search calls, or 125,000 graph traversal calls.
     units = agentic_calls * (3750.0 / 2700.0) + search_calls * (3750.0 / 20000.0) + traverse_calls * (3750.0 / 125000.0)
     return {
@@ -851,7 +850,7 @@ def _estimate_agent_units(agentic_calls: int, search_calls: int, traverse_calls:
 
 def _markdown_report(report: dict[str, Any]) -> str:
     lines: list[str] = []
-    lines.append("# Phase 2 direct Context smoke report")
+    lines.append("# Direct Context smoke report")
     lines.append("")
     lines.append(f"- Generated: {report.get('completed_at')}")
     lines.append(f"- Agent Context: `{report.get('agent_context_name')}` (id redacted in committed docs; IDs stay in untracked artifacts)")
@@ -905,13 +904,13 @@ def _markdown_report(report: dict[str, Any]) -> str:
             mapped = [m.get("class_label") for m in (tl.get("mapped_to") or [])]
             lines.append(f"- Table `{table}` ({tl.get('table_node_name')}) -> class: {', '.join(str(m) for m in mapped) if mapped else 'no MAPPED_TO link'}")
     lines.append("")
-    lines.append("Raw per-question answers, citations, retrieved context excerpts and trace summaries are in untracked `artifacts/phase2/context_smoke.json`.")
+    lines.append("Raw per-question answers, citations, retrieved context excerpts and trace summaries are in untracked `artifacts/context/context_smoke.json`.")
     lines.append("")
     return "\n".join(lines)
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Direct AWS Context smoke validation for the 12 core CQs (Phase 2)")
+    parser = argparse.ArgumentParser(description="Direct AWS Context smoke validation for the 12 core CQs")
     parser.add_argument("--apply", action="store_true", help="actually call AWS Context (paid data-plane calls; default dry run)")
     parser.add_argument("--dry-run", action="store_true", help="explicit dry run (default)")
     parser.add_argument("--cqs", default="core", help="core | all | comma-separated CQ ids (default core)")
@@ -941,7 +940,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"  agentic retrieval: AgenticRetrieveStream maxIterations={args.max_iterations}")
         print(f"  ExecuteSql examples: {', '.join(sql_names)}")
         print("  graph checks: SearchAgentContext + TraverseAgentContext for concept nodes")
-        print("  outputs: artifacts/phase2/context_smoke.json and .md (untracked, sanitized)")
+        print("  outputs: artifacts/context/context_smoke.json and .md (untracked, sanitized)")
         return 0
 
     resolved_profile = resolve_aws_profile(args.profile)
@@ -1027,7 +1026,7 @@ def main(argv: list[str] | None = None) -> int:
     write_json(SMOKE_JSON, _redacted_json(report))
     write_text(SMOKE_MD, redact_aws_text(_markdown_report(report)))
     print(f"Smoke complete: {answered_cited}/{cqs_total} answered with citations; SQL {sql_passed}/{len(report['execute_sql'])} passed")
-    print("Reports: artifacts/phase2/context_smoke.json and artifacts/phase2/context_smoke.md")
+    print("Reports: artifacts/context/context_smoke.json and artifacts/context/context_smoke.md")
     return 0
 
 

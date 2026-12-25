@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Phase 0 read-only environment and service verification.
+"""Preflight read-only environment and service checks.
 
 Calls ONLY read-only AWS APIs and writes a redacted JSON report (no account IDs,
-ARNs, principal IDs, emails, or credentials) to artifacts/phase0/. Never mutates
-AWS. Also records the CloudWatch Transaction Search pre-state if not recorded.
+ARNs, principal IDs, emails, or credentials) to artifacts/preflight/. Never
+mutates AWS. Also records the CloudWatch Transaction Search pre-state if not
+already recorded.
 
 Usage:
-    python scripts/phase0_checks.py [--region us-east-1] [--profile NAME] [--output-dir DIR]
+    python scripts/preflight_checks.py [--region us-east-1] [--profile NAME] [--output-dir DIR]
 """
 from __future__ import annotations
 
@@ -308,10 +309,10 @@ def collect(session, include_cost_explorer: bool = False) -> tuple[dict[str, Any
         checks["cost_explorer_mtd"] = run_check(ce_mtd)
     report["checks"] = checks
     tracing_pre_state = {
-        "phase": "phase0",
+        "source": "preflight_checks",
         "checked_at": _now_iso(),
         "region": session.region_name,
-        "source": "aws xray get-trace-segment-destination",
+        "command": "aws xray get-trace-segment-destination",
         "destination": checks["tracing"].get("value", {}).get("destination"),
         "status": checks["tracing"].get("value", {}).get("status"),
         "logs_resource_policies": checks["tracing"].get("value", {}).get("logs_resource_policy_names", []),
@@ -337,10 +338,10 @@ def _assert_scrubbed(obj: Any) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Phase 0 read-only AWS checks (writes redacted artifacts)")
+    parser = argparse.ArgumentParser(description="Preflight read-only AWS checks (writes redacted artifacts)")
     parser.add_argument("--region", default=DEFAULT_REGION)
     parser.add_argument("--profile", default=None, help="AWS profile (defaults to environment)")
-    parser.add_argument("--output-dir", default=str(PROJECT_ROOT / "artifacts" / "phase0"))
+    parser.add_argument("--output-dir", default=str(PROJECT_ROOT / "artifacts" / "preflight"))
     parser.add_argument("--include-cost-explorer", action="store_true", help="also call ce:GetCostAndUsage (may incur a small per-request charge)")
     args = parser.parse_args(argv)
 

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Discover gateway tool names and optionally smoke-test gateway retrieval tools.
 
-Default mode is a DRY RUN. With --apply it signs MCP requests (SigV4 service
+Dry run by default. With --apply it signs MCP requests (SigV4 service
 bedrock-agentcore) to the deployed gateway URLs and records tools/list results
-under artifacts/phase3/gateway_tools.json. --call-smoke additionally invokes one
-retrieval tool per gateway (paid data-plane calls; requires approval).
+under artifacts/agentcore/gateway_tools.json. --call-smoke additionally invokes one
+retrieval tool per gateway (paid data-plane calls).
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from botocore.awsrequest import AWSRequest
 
 from agentcore_state import (
     AGENTCORE_STATE_PATH,
-    PHASE3_ARTIFACTS,
+    AGENTCORE_ARTIFACTS,
     load_agentcore_state,
     resolve_acia_inputs,
 )
@@ -194,7 +194,7 @@ def main(argv: list[str] | None = None) -> int:
     if not args.apply:
         print("DRY RUN: would connect to deployed gateway URLs with SigV4 (service bedrock-agentcore),")
         print("call tools/list on each gateway, compare names with config/arms.yaml, and write")
-        print(f"  {PHASE3_ARTIFACTS / 'gateway_tools.json'} and update {AGENTCORE_STATE_PATH}.")
+        print(f"  {AGENTCORE_ARTIFACTS / 'gateway_tools.json'} and update {AGENTCORE_STATE_PATH}.")
         if args.call_smoke:
             print("With --apply --call-smoke it would also call kb___Retrieve and context___context___SearchAgentContext.")
         return 0
@@ -211,7 +211,7 @@ def main(argv: list[str] | None = None) -> int:
         url = gateway.get("url")
         if not url:
             raise RuntimeError(f"gateway {logical} has no URL in state; refresh agentcore-state.json")
-        sid, init_msgs, status, raw = mcp_connect(url, service, args.region, creds, "acia-phase3-discover")
+        sid, init_msgs, status, raw = mcp_connect(url, service, args.region, creds, "acia-agentcore-discover")
         if status != 200 or not any(isinstance(m, dict) and "result" in m for m in init_msgs):
             raise RuntimeError(f"MCP initialize failed for {logical}: status={status} body={redact_aws_text(raw)[:300]}")
         tools, sid, _ = mcp_list_tools(url, service, args.region, creds, sid)
@@ -269,7 +269,7 @@ def main(argv: list[str] | None = None) -> int:
             results["smoke"][logical] = call
             print(f"  smoke {logical}: tool={call.get('tool')} isError={call.get('isError')} http={call.get('http_status')} latency_ms={call.get('latency_ms')}")
 
-    write_json(PHASE3_ARTIFACTS / "gateway_tools.json", results)
+    write_json(AGENTCORE_ARTIFACTS / "gateway_tools.json", results)
     state["tools"] = {k: v["tool_names"] for k, v in results["gateways"].items()}
     state["tools_discovered_at"] = results["at"]
     write_json(AGENTCORE_STATE_PATH, state)
@@ -280,9 +280,9 @@ def main(argv: list[str] | None = None) -> int:
         print("Tool name mismatch: update config/arms.yaml and harness allowedTools before harness smoke/eval.", file=sys.stderr)
         return 1
     if smoke_errors:
-        print("Gateway smoke call returned isError=true; inspect artifacts/phase3/gateway_tools.json.", file=sys.stderr)
+        print("Gateway smoke call returned isError=true; inspect artifacts/agentcore/gateway_tools.json.", file=sys.stderr)
         return 1
-    print(f"Gateway discovery complete; saved {PHASE3_ARTIFACTS / 'gateway_tools.json'}")
+    print(f"Gateway discovery complete; saved {AGENTCORE_ARTIFACTS / 'gateway_tools.json'}")
     return 0
 
 

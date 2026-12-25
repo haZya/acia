@@ -16,34 +16,28 @@ import * as s3tables from 'aws-cdk-lib/aws-s3tables';
 import { Construct } from 'constructs';
 
 /**
- * Phase 1 data foundation stack for the Amazon Corporate Intelligence Assistant PoC.
+ * Data foundation stack for the Amazon Corporate Intelligence Assistant PoC.
  *
  * Resources: raw + KB S3 buckets, S3 Tables table bucket + corp_intel namespace,
  * DynamoDB corporate_events table, Glue database + unified DYNAMODB connection,
  * Bedrock Managed Knowledge Base + two S3 data sources (public-docs, restricted-demo),
- * and the KB/Context IAM roles used in Phase 2.
- *
- * Physical resource names keep the corp-intel-poc- prefix so the read-only MCP
- * policy (scoped to corp-intel-poc-* resources) matches them.
+ * and the KB/Context IAM roles.
  *
  * AWS Context docs referenced by this stack:
  * - AWS-native structured sources: https://docs.aws.amazon.com/context/latest/userguide/aws-native-structured-sources.html
  * - Glue Data Catalog source: https://docs.aws.amazon.com/context/latest/userguide/glue-data-catalog-source.html
- * - Aurora, Redshift and RDS sources: https://docs.aws.amazon.com/context/latest/userguide/aurora-redshift-rds-source.html
  */
 export class PocDataStack extends Stack {
   constructor(scope: Construct, id: string, props: StackProps = {}) {
     super(scope, id, props);
 
     const project = 'corp-intel-poc';
-    const phase = process.env.ACIA_PHASE ?? '1';
     Tags.of(this).add('project', project);
     Tags.of(this).add('env', 'poc');
-    Tags.of(this).add('phase', phase);
 
     const account = this.account;
     const region = this.region;
-    // Two-phase fresh deploy: the restricted data source validates that the global ACL
+    // Two-step fresh deploy: the restricted data source validates that the global ACL
     // file already exists in S3 at creation time. scripts/up.py first deploys with
     // ACIA_SKIP_KB_DATA_SOURCES=true, uploads restricted/global-acl.json, then deploys
     // again without the flag to create both data sources. cdk synth defaults to full.
@@ -90,7 +84,6 @@ export class PocDataStack extends Stack {
       tags: [
         { key: 'project', value: project },
         { key: 'env', value: 'poc' },
-        { key: 'phase', value: phase },
       ],
     });
 
@@ -203,7 +196,7 @@ export class PocDataStack extends Stack {
           embeddingModelType: 'MANAGED',
         },
       },
-      tags: { project, env: 'poc', phase },
+      tags: { project, env: 'poc' },
     });
 
     let publicDataSource: bedrock.CfnDataSource | undefined;
@@ -224,7 +217,7 @@ export class PocDataStack extends Stack {
                 bucketName: kbBucket.bucketName,
                 bucketOwnerAccountId: account,
               },
-              // Phase 0 verified prefix-only filtering works; inclusionPatterns with a prefix scanned 0 docs.
+              // Prefix-only filtering (inclusionPrefixes); inclusionPatterns with a prefix scanned 0 docs.
               filterConfiguration: { inclusionPrefixes: ['public/'] },
               aclEnabled: false,
             },
@@ -341,8 +334,7 @@ export class PocDataStack extends Stack {
 
     // ------------------------------------------------------------------
     // IAM: Context data access role (trusted by context.amazonaws.com, read-only)
-    // Policy shapes verified from AWS Context docs (glue-data-catalog-source.html,
-    // aurora-redshift-rds-source.html) + Phase 0 KB data-access role.
+    // Policy shapes follow the AWS Context Glue Data Catalog docs and the KB data-access role.
     // ------------------------------------------------------------------
     const contextDataAccessRole = new iam.Role(this, 'ContextDataAccessRole', {
       roleName: `${project}-context-data-role`,
@@ -354,7 +346,7 @@ export class PocDataStack extends Stack {
         },
       }),
     });
-    // Trust policy: allow sts:SetContext for identity propagation (Phase 4) in addition to AssumeRole.
+    // Trust policy: allow sts:SetContext for identity propagation in addition to AssumeRole.
     const cfnDataRole = contextDataAccessRole.node.defaultChild as iam.CfnRole;
     cfnDataRole.assumeRolePolicyDocument = {
       Version: '2012-10-17',
@@ -452,14 +444,14 @@ export class PocDataStack extends Stack {
     );
 
     // ------------------------------------------------------------------
-    // IAM: Lake Formation S3 Tables integration role (Phase 4 LF spike)
+    // IAM: Lake Formation S3 Tables integration role (optional structured-data ACL spike)
     // Lake Formation assumes this role to vend temporary credentials for data
     // in the S3 Tables bucket registered with it. Only scratch/idle stacks carry
     // this role; teardown deregisters the location before deleting the stack.
     // ------------------------------------------------------------------
     const lfS3TablesRole = new iam.Role(this, 'LakeFormationS3TablesRole', {
       roleName: `${project}-lf-s3tables-role`,
-      description: 'ACIA Lake Formation role for S3 Tables credential vending (Phase 4 LF spike)',
+      description: 'ACIA Lake Formation role for S3 Tables credential vending',
       assumedBy: new iam.ServicePrincipal('lakeformation.amazonaws.com', {
         conditions: { StringEquals: { 'aws:SourceAccount': account } },
       }),

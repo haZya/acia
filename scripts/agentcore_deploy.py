@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
-"""Deploy the ACIA AgentCore CLI project (gateways, targets, harnesses).
+"""Deploy the ACIA AgentCore CLI project (gateways, targets, harnesses, policies).
 
-Default mode is a DRY RUN. Pass --apply only after explicit approval: this
-runs `agentcore deploy` (CloudFormation deploy of gateways and harnesses and
-may invoke paid AWS services). It also writes the gitignored local
+Dry run by default; `--apply` runs `agentcore deploy` (CloudFormation deploy of
+gateways and harnesses, paid AWS services) and writes the gitignored local
 assistant/agentcore/aws-targets.json for the current account/region.
 
 Local AgentCore CLI Transaction Search auto-enable is turned off before deploy
-so the PoC keeps explicit control via scripts/toggle_tracing.py.
+so tracing stays under scripts/toggle_tracing.py control.
 """
 from __future__ import annotations
 
@@ -24,7 +23,7 @@ from typing import Any
 from agentcore_state import (
     AGENTCORE_STATE_PATH,
     ASSISTANT_DIR,
-    PHASE3_ARTIFACTS,
+    AGENTCORE_ARTIFACTS,
     STACK_NAME,
     ensure_agentcore_target_file,
     fetch_agentcore_state,
@@ -81,7 +80,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--profile", default=None)
     parser.add_argument("--target", default="default")
     parser.add_argument("--timeout-seconds", type=int, default=2400)
-    parser.add_argument("--skip-policies", action="store_true", help="do not provision Phase 4 Gateway policy engine policies after deploy")
+    parser.add_argument("--skip-policies", action="store_true", help="do not provision Gateway policy engine policies after deploy")
     args = parser.parse_args(argv)
 
     if not args.apply:
@@ -146,7 +145,7 @@ def main(argv: list[str] | None = None) -> int:
     report["deploy_output_tail"] = redact_aws_text(tail)[-4000:]
     if proc.returncode != 0:
         print(redact_aws_text(tail))
-        write_json(PHASE3_ARTIFACTS / "agentcore_deploy_report.json", report)
+        write_json(AGENTCORE_ARTIFACTS / "agentcore_deploy_report.json", report)
         raise RuntimeError(f"agentcore deploy failed with exit code {proc.returncode}")
 
     state = fetch_agentcore_state(session, region=args.region, stack_name=STACK_NAME, target_name=args.target)
@@ -166,7 +165,7 @@ def main(argv: list[str] | None = None) -> int:
         for k, v in state["harnesses"].items()
     }
     if not args.skip_policies:
-        print("Provisioning Phase 4 Gateway policy engine policies...")
+        print("Provisioning Gateway policy engine policies...")
         from policy_provision import main as policy_main
 
         pol_argv = ["--apply", "--region", args.region]
@@ -175,7 +174,7 @@ def main(argv: list[str] | None = None) -> int:
         policy_rc = policy_main(pol_argv)
         report["policies_exit_code"] = policy_rc
         if policy_rc != 0:
-            raise RuntimeError("policy_provision failed (see artifacts/phase4/policy_provision.json)")
+            raise RuntimeError("policy_provision failed (see artifacts/identity/policy_provision.json)")
         state = fetch_agentcore_state(session, region=args.region, stack_name=STACK_NAME, target_name=args.target)
         if existing.get("tools"):
             state["tools"] = existing["tools"]
@@ -188,7 +187,7 @@ def main(argv: list[str] | None = None) -> int:
     report["completed_at"] = utc_now()
     report["elapsed_seconds"] = round(time.time() - started, 1)
     report["ok"] = True
-    write_json(PHASE3_ARTIFACTS / "agentcore_deploy_report.json", report)
+    write_json(AGENTCORE_ARTIFACTS / "agentcore_deploy_report.json", report)
     mark_deployment_active(PROJECT_ROOT, region=args.region, agentcore=True)
     print(f"AgentCore deploy completed in {report['elapsed_seconds']}s.")
     print(f"Gateways: {sorted(state['gateways'])}; harnesses: {sorted(state['harnesses'])}")

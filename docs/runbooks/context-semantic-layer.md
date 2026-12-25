@@ -1,9 +1,10 @@
-# Phase 2 semantic layer runbook
+# AWS Context semantic layer runbook
 
-Phase 2 provisions the AWS Context ontology, connections, Agent Context, grounding review,
+Provisions the AWS Context ontology, connections, Agent Context, grounding review,
 customization uploads and direct-retrieval smoke. Run commands from `acia/`. Context
 `Create*`/`Update*`/`StartTask`/`Accept*`/`Reject*` calls and smoke retrieval are
-paid/mutating AWS actions and need explicit approval; dry runs and local tests never call AWS.
+paid/mutating AWS actions and need explicit approval; dry runs and local tests never call
+AWS.
 
 ## 1. Local checks
 
@@ -24,15 +25,15 @@ Inputs:
 
 ## 2. Prerequisites (approval required)
 
-- Phase 1 stack deployed and KB synced. `make up` provisions Context automatically unless
+- Data stack deployed and KB synced. `make up` provisions Context automatically unless
   `--skip-context` is passed to `scripts/up.py`; stack outputs are in untracked
   `artifacts/stack-outputs.json`.
 - Before structured Glue metadata ingestion, enable Glue Data Catalog auto-discovery in the
-  account and record the pre-state at `artifacts/phase2/glue-discovery-pre-state.json`; do not
-  change it without approval. `make down` restores the recorded mode.
+  account and record the pre-state at `artifacts/context/glue-discovery-pre-state.json`; do
+  not change it without approval. `make down` restores the recorded mode.
 - S3 Tables must be mounted in Glue Data Catalog through the `s3tablescatalog` federated
-  catalog. `--stage connections` creates it if absent; `make down` deletes it only if the PoC
-  created it.
+  catalog. `--stage connections` creates it if absent; `make down` deletes it only if this
+  project created it.
 - Build order matters: ingested structured tables must exist before the custom ontology is
   loaded, otherwise grounding's initial run sees no tables. To reload an edited ontology,
   upload a new content-addressed version and update the Agent Context mapping to trigger
@@ -48,7 +49,7 @@ make context STAGE=ontology       # CreateOntology (reuses matching source)
 make context STAGE=connections    # glue-s3tables-financials, glue-dynamodb-events, kb-corp-docs
 make context STAGE=agent-context  # corp-intel-poc + mappings; wait ACTIVE
 make context-import               # StartTask importOntology only
-make context-inspect              # dump pending proposals to artifacts/phase2/grounding_proposals.json
+make context-inspect              # dump pending proposals to artifacts/context/grounding_proposals.json
 make context STAGE=grounding      # accept allowlisted links, drop other columns, reject rest
 make context STAGE=customization  # importDataDictionary + importVerifiedQueries
 make context STAGE=instructions   # set retrieval instructions via CreateChangeSet
@@ -58,7 +59,7 @@ make context-status               # local state summary
 `make context` with the default `STAGE=all` runs the full chain. Provisioning is idempotent;
 state and IDs stay in untracked `artifacts/context-state.json` and
 `artifacts/context-ids.json`. Accepted/rejected grounding evidence stays in untracked
-`artifacts/phase2/grounding_decisions.json`; modify `context/grounding_allowlist.yaml` only
+`artifacts/context/grounding_decisions.json`; modify `context/grounding_allowlist.yaml` only
 for a deliberate allowlist gap.
 
 ## 4. Direct smoke (paid; approval required)
@@ -70,7 +71,7 @@ make context-smoke
 
 Runs graph checks, selected `ExecuteSql` verified queries and `AgenticRetrieveStream` for the
 12 core CQs directly against the Agent Context. Sanitized reports are written to untracked
-`artifacts/phase2/context_smoke.json` and `context_smoke.md`.
+`artifacts/context/context_smoke.json` and `context_smoke.md`.
 
 ## 5. Iterating and teardown
 
@@ -84,7 +85,7 @@ Runs graph checks, selected `ExecuteSql` verified queries and `AgenticRetrieveSt
   `context_provision.py --apply --stage agent-context --reload-ontology`, then re-run
   `--stage grounding`. Grounding decisions are scoped to the current Agent Context id and
   stale decisions from an earlier Agent Context are reset automatically.
-- `make down` deletes PoC-owned Context resources first (Agent Context, curation policy,
+- `make down` deletes PoC-owned Context resources (Agent Context, curation policy,
   connections, ontologies, waiting through the ontology cooldown), then completes the data
-  teardown and post-state restoration described in the Phase 1 runbook. Local state and
-  artifacts remain for `make up`.
+  teardown and pre-state restoration described in [consumer-ops.md](consumer-ops.md). Local
+  state and artifacts remain for `make up`.

@@ -1,14 +1,12 @@
 #!/usr/bin/env python3
-"""Apply Managed Knowledge Base identity-aware retrieval settings (Phase 4).
+"""Apply Managed Knowledge Base identity-aware retrieval settings.
 
 CloudFormation's AWS::Bedrock::KnowledgeBase resource does not expose
-`userContextModeForRetrieval` or `trustedIdentitySources` (verified in the
-resource schema), so this idempotent script updates the existing Managed KB with
-boto3 `bedrock-agent.UpdateKnowledgeBase`.
+`userContextModeForRetrieval` or `trustedIdentitySources`, so this idempotent
+script updates the existing Managed KB with boto3 `bedrock-agent.UpdateKnowledgeBase`.
 
-Default mode is a DRY RUN. Pass --apply only after explicit approval: the update
-is a mutating AWS call. No emails/ARNs are printed; state stays untracked in
-artifacts/identity-state.json.
+Dry run by default; `--apply` performs the update. No emails/ARNs are printed;
+state stays untracked in artifacts/identity-state.json.
 """
 from __future__ import annotations
 
@@ -185,7 +183,7 @@ def provision_kb_identity(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Apply/verify Managed KB identity-aware retrieval settings (Phase 4)")
+    parser = argparse.ArgumentParser(description="Apply/verify Managed KB identity-aware retrieval settings")
     parser.add_argument("--apply", action="store_true", help="actually mutate AWS (default: dry run)")
     parser.add_argument("--stage", default="all", choices=["kb-identity", "verify", "all"])
     parser.add_argument("--region", default="us-east-1")
@@ -249,7 +247,7 @@ def main(argv: list[str] | None = None) -> int:
             )
         except RuntimeError:
             if args.optional:
-                print("identity_provision: skipped (no IAM Identity Center identity store resolved; Phase 4 ACLs unavailable).")
+                print("identity_provision: skipped (no IAM Identity Center identity store resolved; ACL-aware retrieval unavailable).")
                 return 0
             raise
 

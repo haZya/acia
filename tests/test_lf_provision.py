@@ -1,4 +1,4 @@
-"""Unit tests for the Phase 4 Lake Formation S3 Tables lite spike (no live AWS)."""
+"""Unit tests for the optional Lake Formation S3 Tables spike (no live AWS)."""
 from __future__ import annotations
 
 import copy

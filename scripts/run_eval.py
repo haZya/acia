@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Run the ACIA Context On/Off harness evaluation.
 
-Default mode is a DRY RUN. Pass --apply only after explicit approval: each
-invocation calls the deployed AgentCore harness (paid model + tool calls).
+Dry run by default; `--apply` invokes the deployed AgentCore harness for each
+selected arm/CQ (paid model + tool calls).
 
 Raw runs, transcripts and summaries are written under untracked
 artifacts/eval/<run_id>/; committed reports are produced separately by
@@ -45,7 +45,6 @@ from context_smoke import load_golden_set, select_cqs
 GOLDEN_SET_PATH = PROJECT_ROOT / "evals" / "golden_set.yaml"
 GOLDEN_META_PATH = PROJECT_ROOT / "evals" / "golden_set_meta.yaml"
 EVAL_ROOT = PROJECT_ROOT / "artifacts" / "eval"
-PHASE3_ARTIFACTS = PROJECT_ROOT / "artifacts" / "phase3"
 
 ARM_ALIASES = {
     "a": "model",
@@ -111,7 +110,7 @@ def _golden_meta() -> dict[str, Any]:
 
 
 def _manifest_hash() -> str | None:
-    path = PROJECT_ROOT / "artifacts" / "phase1" / "manifest_hash.txt"
+    path = PROJECT_ROOT / "artifacts" / "data" / "manifest_hash.txt"
     if path.exists():
         return path.read_text(encoding="utf-8").strip()
     manifest = PROJECT_ROOT / "data" / "manifests" / "snapshot_2026-12-19.json"

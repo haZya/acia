@@ -4,8 +4,7 @@
   "managedBy": "CDK",
   "tags": {
     "project": "corp-intel-poc",
-    "env": "poc",
-    "phase": "3"
+    "env": "poc"
   },
   "runtimes": [],
   "memories": [],
@@ -19,8 +18,7 @@
       "description": "ACIA Context gateway retrieval-only policy engine",
       "tags": {
         "project": "corp-intel-poc",
-        "env": "poc",
-        "phase": "4"
+        "env": "poc"
       },
       "policies": []
     }

@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 """Deploy the optional hosted React UI stack (PocWebStack) for manual demos.
 
-Default mode is a DRY RUN. Pass --apply only after explicit approval:
-this builds the SPA, bundles the Lambda API, deploys `PocWebStack`
-(private S3 + CloudFront OAC + private Lambda Function URL via OAC),
-uploads the SPA and invalidates CloudFront. `make down` removes it.
+Dry run by default; `--apply` builds the SPA, bundles the Lambda API, deploys
+`PocWebStack` (private S3 + CloudFront OAC + private Lambda Function URL via
+OAC), uploads the SPA and invalidates CloudFront. `make down` removes it.
 
-The hosted stack is intentionally a clearly labelled public-corpus demo:
-no restricted documents, no per-user ACL claim, and LLM calls are paid.
+The hosted stack is a public-corpus demo only: no restricted documents, no
+per-user ACL claim, and LLM calls are paid.
 """
 from __future__ import annotations
 
@@ -39,7 +38,7 @@ WEB_DIR = PROJECT_ROOT / "apps" / "web"
 DIST_DIR = WEB_DIR / "dist"
 BUNDLE_DIR = INFRA_DIR / ".web-api-build"
 HANDLER_SRC = INFRA_DIR / "lambda" / "web_api" / "handler.py"
-PHASE5_ARTIFACTS = PROJECT_ROOT / "artifacts" / "phase5"
+WEB_ARTIFACTS = PROJECT_ROOT / "artifacts" / "web"
 WEB_OUTPUTS_PATH = PROJECT_ROOT / "artifacts" / "web-outputs.json"
 WEB_STACK_NAME = "corp-intel-poc-web"
 WEB_STACK_ID = "PocWebStack"
@@ -184,7 +183,6 @@ def _cdk_env(region: str, profile: str | None, *, bundle_dir: Path, harness_arns
     env["AWS_DEFAULT_REGION"] = region
     env["CDK_DEFAULT_REGION"] = region
     env.pop("CDK_DEFAULT_ACCOUNT", None)
-    env["ACIA_PHASE"] = "5"
     env["ENABLE_HOSTED_UI"] = "true"
     env["ACIA_WEB_API_DIR"] = str(bundle_dir)
     env["ACIA_HARNESS_ARNS_JSON"] = json.dumps(harness_arns)
@@ -316,8 +314,8 @@ def main(argv: list[str] | None = None) -> int:
     report["completed_at"] = utc_now()
     report["elapsed_seconds"] = round(time.time() - started, 1)
     report["ok"] = True
-    PHASE5_ARTIFACTS.mkdir(parents=True, exist_ok=True)
-    write_json(PHASE5_ARTIFACTS / "web-deploy-report.json", report)
+    WEB_ARTIFACTS.mkdir(parents=True, exist_ok=True)
+    write_json(WEB_ARTIFACTS / "web-deploy-report.json", report)
     print(f"Hosted UI deployed: {outputs.get('WebUrl')} (uploaded {upload['objects_uploaded']} objects; invalidation {invalidation_id}).")
     print("Hosted mode is a public-corpus demo only (no restricted docs, no per-user ACL claim).")
     return 0

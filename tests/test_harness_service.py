@@ -289,12 +289,12 @@ def _write_active_artifacts(root: Path, *, marker: bool = True, teardown_newer: 
             }
         },
     }
-    (root / "artifacts" / "phase1").mkdir(parents=True, exist_ok=True)
-    (root / "artifacts" / "phase1" / "kb_sync.json").write_text(json.dumps(kb_sync), encoding="utf-8")
+    (root / "artifacts" / "data").mkdir(parents=True, exist_ok=True)
+    (root / "artifacts" / "data" / "kb_sync.json").write_text(json.dumps(kb_sync), encoding="utf-8")
     if marker:
         (root / "artifacts" / "deployment-status.json").write_text(json.dumps({"deployed": True, "agentcore": True}), encoding="utf-8")
     if teardown_newer:
-        (root / "artifacts" / "phase1" / "teardown_report.json").write_text(
+        (root / "artifacts" / "teardown_report.json").write_text(
             json.dumps({"ok": True, "completed_at": "2026-12-24T02:00:00Z"}), encoding="utf-8"
         )
 

@@ -1,5 +1,5 @@
 golden_set_version: '1.0'
-status: frozen_phase3
+status: frozen
 generated_at: '2026-12-22T21:26:17Z'
 frozen_at: '2026-12-22T21:26:17Z'
 snapshot_id: '2026-12-19'
@@ -127,7 +127,7 @@ sql_verification:
     ok: true
     row_count: 5
 notes:
-- 'Frozen v1.0 before Phase 3 evaluation: no question, assertion, numeric or ground-truth changes after Phase 2 smoke; factual
+- 'Frozen v1.0 before evaluation: no question, assertion, numeric or ground-truth changes after retrieval smoke; factual
   corrections require a version bump.'
 - Q4 2025 consolidated net sales and capex are derived as FY annual fact minus 9-month YTD fact (no standalone Q4 XBRL fact
   in companyfacts).

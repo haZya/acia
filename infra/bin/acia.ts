@@ -12,7 +12,6 @@ const env = account ? { account, region } : undefined;
 const tags: Record<string, string> = {
   project: 'corp-intel-poc',
   env: 'poc',
-  phase: process.env.ACIA_PHASE ?? '1',
 };
 
 new PocDataStack(app, 'PocDataStack', {
@@ -23,8 +22,8 @@ new PocDataStack(app, 'PocDataStack', {
   tags,
 });
 
-// Optional Phase 5 hosted UI stack (flag off by default; deployed only via
-// scripts/deploy_web.py / make web-deploy with explicit approval).
+// Optional hosted UI stack (flag off by default; deployed only via
+// scripts/deploy_web.py / make web-deploy).
 if (process.env.ENABLE_HOSTED_UI === 'true') {
   new PocWebStack(app, 'PocWebStack', {
     env,
