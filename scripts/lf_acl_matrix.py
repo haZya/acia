@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Phase 4 Lake Formation structured-data ACL probe (direct AWS Context ExecuteSql).
+"""Lake Formation structured-data ACL probe (direct AWS Context ExecuteSql).
 
-Default mode is a DRY RUN. Pass --apply only after explicit approval: calls
-AWS Context ExecuteSql directly with each role's local AWS session (identity-
-enhanced SSO profiles for analyst/lead; operator profile for the no-grant
-baseline) against the two S3 Tables tables used by the LF lite spike, and
-records deterministic marker/leakage checks. No harness or LLM judge is used.
+Dry run by default; `--apply` calls AWS Context ExecuteSql directly with each
+role's local AWS session (identity-enhanced SSO profiles for analyst/lead;
+operator profile for the no-grant baseline) against the two S3 Tables tables used
+by the optional Lake Formation spike, and records deterministic marker/leakage
+checks. No harness or LLM judge is used.
 
 Expected matrix (from lf_provision.LF_GRANTS):
   analyst -> segment_quarterly allowed, financial_facts denied
@@ -34,7 +34,7 @@ from common import (
 from context_provision import build_table_arns
 from context_smoke import execute_sql_rows_to_python
 from identity_config import load_acl_profiles
-from lf_provision import LF_GRANTS, LF_TABLES, PHASE4_ARTIFACTS
+from lf_provision import LF_GRANTS, LF_TABLES, IDENTITY_ARTIFACTS
 
 CONTEXT_STATE_PATH = PROJECT_ROOT / "artifacts" / "context-state.json"
 ROLES = ("baseline", "analyst", "lead")
@@ -174,7 +174,7 @@ def _caller_fingerprint(session: Any) -> tuple[str, str]:
 
 def _write_markdown(path: Path, report: dict[str, Any]) -> None:
     lines = [
-        "# Phase 4 Lake Formation structured-data ACL probe (sanitized)",
+        "# Lake Formation structured-data ACL probe (sanitized)",
         "",
         f"Checked: {report.get('checked_at')}; region: {report.get('region')}.",
         "Direct identity-enhanced AWS Context ExecuteSql calls against S3 Tables governed by Lake Formation;",
@@ -204,7 +204,7 @@ def _write_markdown(path: Path, report: dict[str, Any]) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Phase 4 LF structured-data ACL probe via AWS Context ExecuteSql")
+    parser = argparse.ArgumentParser(description="Lake Formation structured-data ACL probe via AWS Context ExecuteSql")
     parser.add_argument("--apply", action="store_true", help="actually call Context ExecuteSql (default: dry run)")
     parser.add_argument("--region", default="us-east-1")
     parser.add_argument("--analyst-profile", default=None)
@@ -213,7 +213,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--skip-baseline", action="store_true", help="run only the two identity-enhanced test users")
     parser.add_argument("--context-id", default=None)
     parser.add_argument("--connection-id", default=None)
-    parser.add_argument("--out-dir", default=str(PHASE4_ARTIFACTS))
+    parser.add_argument("--out-dir", default=str(IDENTITY_ARTIFACTS))
     args = parser.parse_args(argv)
 
     roles = ("analyst", "lead") if args.skip_baseline else ROLES

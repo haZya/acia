@@ -42,8 +42,8 @@ def _write_doc_with_sidecar(root: Path, doc_id: str, body: str, meta: dict, acl=
 
 def _fixture(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(vd, "PROJECT_ROOT", tmp_path)
-    (tmp_path / "artifacts" / "phase1").mkdir(parents=True)
-    (tmp_path / "artifacts" / "phase1" / "press_fetch_failures.json").write_text(json.dumps({"failures": []}), encoding="utf-8")
+    (tmp_path / "artifacts" / "data").mkdir(parents=True)
+    (tmp_path / "artifacts" / "data" / "press_fetch_failures.json").write_text(json.dumps({"failures": []}), encoding="utf-8")
 
     sec_file = tmp_path / "data" / "raw" / "sec" / "10-Q.md"
     sec_file.parent.mkdir(parents=True)

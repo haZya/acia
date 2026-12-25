@@ -1,4 +1,4 @@
-"""Unit tests for Phase 4 KB identity settings (no live AWS)."""
+"""Unit tests for Managed KB identity-aware retrieval settings (no live AWS)."""
 from __future__ import annotations
 
 import copy
@@ -154,7 +154,6 @@ def test_provision_kb_identity_dry_run_unchanged_and_update(tmp_path: Path):
         return real_get(knowledgeBaseId)
 
     client.get_knowledge_base = get_kb  # type: ignore[method-assign]
-    # Ensure pre-update read sees ACTIVE; make it ACTIVE initially instead.
     client.kb["status"] = "ACTIVE"
     updated = provision_kb_identity(
         client, "KB12345678", mode=mode, identity_store_arn=ARN, apply=True, state_path=state_path, sleep=lambda _: None

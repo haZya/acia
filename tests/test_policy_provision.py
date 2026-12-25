@@ -1,4 +1,4 @@
-"""Unit tests for Phase 4 Gateway policy provisioning (no live AWS)."""
+"""Unit tests for Gateway policy provisioning (no live AWS)."""
 from __future__ import annotations
 
 import copy

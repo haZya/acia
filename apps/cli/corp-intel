@@ -1,0 +1,18 @@
+#!/usr/bin/env sh
+# ACIA CLI launcher (run from anywhere inside the acia project).
+set -eu
+DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+ROOT=$(CDPATH= cd -- "$DIR/../.." && pwd)
+cd "$ROOT"
+export PYTHONPATH="$ROOT/apps/cli/src${PYTHONPATH:+:$PYTHONPATH}"
+if [ -x "$ROOT/.venv/Scripts/python.exe" ]; then
+  exec "$ROOT/.venv/Scripts/python.exe" -m corp_intel "$@"
+fi
+if [ -x "$ROOT/.venv/bin/python" ]; then
+  exec "$ROOT/.venv/bin/python" -m corp_intel "$@"
+fi
+if command -v uv >/dev/null 2>&1; then
+  exec uv run python -m corp_intel "$@"
+fi
+echo "corp-intel: uv not found and .venv is missing; run 'uv sync' first." >&2
+exit 127

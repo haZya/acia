@@ -165,7 +165,7 @@ def build_report(run_id: str, summary: dict[str, Any]) -> str:
     lines.append(f"# ACIA Context On/Off evaluation report - `{run_id}`")
     lines.append("")
     lines.append("> Research proof of concept only. Not investment advice. Public corpus only; per-user access")
-    lines.append("> control (ACL) is not enforced in Phases 1-3. Synthetic restricted items are scored as")
+    lines.append("> control (ACL) is not enforced in the managed harness path. Synthetic restricted items are scored as")
     lines.append("> expected abstentions in the public path. Cost figures are estimates from `config/pricing.yaml`.")
     lines.append("")
 
@@ -356,7 +356,7 @@ def build_report(run_id: str, summary: dict[str, Any]) -> str:
     lines.append("## 7. Optional arms")
     lines.append("")
     lines.append("C2 (built-in-ontologies-only Agent Context) and second-model arms are disabled by default and")
-    lines.append("were not part of the core Phase 3 run unless explicitly listed in the run summary.")
+    lines.append("were not part of this run unless explicitly listed in the run summary.")
     lines.append("")
 
     lines.append("## 8. Limitations and threats to validity")
@@ -364,14 +364,14 @@ def build_report(run_id: str, summary: dict[str, Any]) -> str:
     lines.append("- Small n (38 CQs, 12 core): wide uncertainty; LLM-judge noise; paired comparisons are descriptive, not powered significance tests.")
     lines.append("- Judge bias/inconsistency: same built-in evaluator IDs for all arms; deterministic checks cover numbers, citations, abstention and leakage.")
     lines.append("- Prompt design: shared skeleton; arm-specific text is limited to how to use the arm's tools.")
-    lines.append("- Corpus/curation errors: snapshot validated and hashed; ground truth computed from the snapshot and frozen before Phase 3 runs.")
+    lines.append("- Corpus/curation errors: snapshot validated and hashed; ground truth computed from the snapshot and frozen before evaluation runs.")
     lines.append("- Snapshot staleness: answers are only valid as of the snapshot date; temporal CQs test point-in-time behavior.")
     lines.append("- Model cutoff/pretraining: model-only may know some pre-cutoff facts; post-cutoff items test snapshot grounding.")
     lines.append("- KB chunking/parsing may affect the vector baseline and the Context KB path; the same Managed KB is used for B and C.")
-    lines.append("- Preview API/service behavior may shift; deviations are recorded in the local Phase 3 report and decisions notes.")
+    lines.append("- Preview API/service behavior may shift; record deviations in the run notes.")
     lines.append("- Failures/timeouts count as incorrect in the all-attempts view; the completed-only view is shown separately.")
     lines.append("- Cost figures are estimates; Context agent units are not exposed per call by the SDK.")
-    lines.append("- No per-user identity/ACL enforcement in Phases 1-3; restricted synthetic items are expected abstentions in the public path.")
+    lines.append("- No per-user identity/ACL enforcement in the managed harness path; restricted synthetic items are expected abstentions in the public path.")
     lines.append("")
 
     lines.append("## 9. Recommendation")
@@ -392,10 +392,10 @@ def build_report(run_id: str, summary: dict[str, Any]) -> str:
         for arm, rate in ((thresholds.get("reliable") or {}).get("error_timeout_rate_by_arm") or {}).items()
     )
     if add_value and trust and afford and reliable:
-        lines.append("- Recommendation: **adopt/extend Context On** for the core PoC; the pre-registered value, trustworthiness, affordability and reliability thresholds were met. Consider Phase 4 (identity/policy) only after reviewing this report and budget.")
+        lines.append("- Recommendation: **adopt/extend Context On** for the core PoC; the pre-registered value, trustworthiness, affordability and reliability thresholds were met. Review identity/policy work and budget before extending.")
     elif add_value and trust and afford and context_reliable:
         lines.append(
-            f"- Recommendation: **adopt/extend Context On** for the core PoC. Context value, trustworthiness and affordability thresholds were met, and the Context arm meets the reliability threshold ({rates_text}); the overall per-arm reliability rule is not met because a baseline arm exceeded 10% error/timeout. Document the baseline failure modes before Phase 4."
+            f"- Recommendation: **adopt/extend Context On** for the core PoC. Context value, trustworthiness and affordability thresholds were met, and the Context arm meets the reliability threshold ({rates_text}); the overall per-arm reliability rule is not met because a baseline arm exceeded 10% error/timeout. Document the baseline failure modes before identity/policy work."
         )
     else:
         lines.append("- Recommendation: **extend/park**: review the unmet or not-evaluable thresholds above before adopting Context On; fix plumbing/failure modes and re-run targeted categories if budget allows. A mixed or negative result is a valid PoC outcome.")
@@ -407,7 +407,7 @@ def build_report(run_id: str, summary: dict[str, Any]) -> str:
         (((summary.get("headline") or {}).get(arm) or {}).get("all_attempts", {}) or {}).get("runs_total", 0) > 0
         for arm in arms
     ):
-        lines.append("- Harness vs Runtime fallback: no fallback trigger observed in this run (all arms produced runs, tool allowlists held, and traces/eval data were captured per the local gate evidence). Keep the managed Harness for Phase 3.")
+        lines.append("- Harness vs Runtime fallback: no fallback trigger observed in this run (all arms produced runs, tool allowlists held, and traces/eval data were captured per the local gate evidence). Keep the managed Harness.")
     else:
         lines.append("- Harness vs Runtime fallback: inspect the gate evidence for tool/allowlist/trace/evaluation failures before keeping the managed Harness.")
     lines.append("")

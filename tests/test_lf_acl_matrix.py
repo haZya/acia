@@ -1,4 +1,4 @@
-"""Unit tests for Phase 4 LF structured-data ACL probe evaluation (no live AWS)."""
+"""Unit tests for Lake Formation structured-data ACL probe evaluation (no live AWS)."""
 from __future__ import annotations
 
 from lf_acl_matrix import (

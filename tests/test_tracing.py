@@ -56,7 +56,7 @@ def _write_pre_state(root: Path, destination: str = "XRay") -> None:
     path = root / tt.PRE_STATE_REL
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
-        json.dumps({"phase": "phase0", "region": "us-east-1", "destination": destination, "status": "ACTIVE"}),
+        json.dumps({"source": "preflight_checks", "region": "us-east-1", "destination": destination, "status": "ACTIVE"}),
         encoding="utf-8",
     )
 

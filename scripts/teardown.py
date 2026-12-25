@@ -1,17 +1,13 @@
 #!/usr/bin/env python3
-"""Tear down the ACIA PoC stack cleanly (export-safe teardown + tracing post-state).
+"""Tear down the ACIA stack cleanly and restore account pre-states.
 
-Default mode is a DRY RUN. Pass --apply only after explicit approval.
-Order:
-  1. Delete ACIA-owned AWS Context resources (Agent Context -> curation
-     policies -> connections -> custom ontologies; async waits).
-  2. Empty versioned raw + KB S3 buckets (all object versions/delete markers).
-  3. Delete Iceberg tables in the S3 Tables namespace (created by PyIceberg, not CFN).
-  4. cdk destroy PocDataStack and wait for DELETE_COMPLETE.
-  5. Verify no corp-intel-poc-* S3/S3 Tables/DynamoDB/Glue/KB/IAM or ACIA-owned
-     Context resources remain.
-  6. Apply tracing post-state rule via toggle_tracing.py off --apply (no-op if pre-state XRay and already off).
-Local snapshot/curated/KB/artifacts/context-state remain so `make up` can rebuild.
+Dry run by default; pass --apply (with explicit approval) to delete resources.
+Order: optional hosted UI stack, Gateway policies and AgentCore stack plus PoC-owned
+log groups, Context resources, optional Lake Formation cleanup, empty versioned
+buckets and delete Iceberg tables, destroy PocDataStack, delete the PoC-created Glue
+s3tablescatalog federated catalog, verify cleanup, then restore the Glue catalog
+discovery and Transaction Search pre-states.
+Local snapshot, curated data, KB docs and state stay untracked so `make up` can rebuild.
 """
 from __future__ import annotations
 
@@ -28,7 +24,16 @@ from typing import Any
 from botocore.config import Config
 
 from aws_state import STACK_NAME, fetch_and_save_stack_outputs
-from common import PROJECT_ROOT, make_boto3_session, redact_aws_text, resolve_aws_profile, utc_now, write_json
+from common import (
+    PROJECT_ROOT,
+    make_boto3_session,
+    mark_deployment_torn_down,
+    redact_aws_text,
+    resolve_aws_profile,
+    utc_now,
+    write_deployment_status,
+    write_json,
+)
 from context_provision import (
     S3TABLES_GLUE_CATALOG_NAME,
     STATE_PATH as CONTEXT_STATE_PATH,
@@ -37,13 +42,14 @@ from context_provision import (
     verify_context_clean,
 )
 
-PHASE1_ARTIFACTS = PROJECT_ROOT / "artifacts" / "phase1"
-PHASE3_ARTIFACTS = PROJECT_ROOT / "artifacts" / "phase3"
+ARTIFACTS_DIR = PROJECT_ROOT / "artifacts"
 INFRA_DIR = PROJECT_ROOT / "infra"
 CDK_STACK_ID = "PocDataStack"
 AGENTCORE_STACK_NAME = "AgentCore-CorpIntelAssistant-default"
 AGENTCORE_STATE_PATH = PROJECT_ROOT / "artifacts" / "agentcore-state.json"
-AGENTCORE_EVAL_LOG_PREFIX = "/acia/phase3/eval-"
+AGENTCORE_EVAL_LOG_PREFIX = "/acia/eval-"
+WEB_STACK_NAME = "corp-intel-poc-web"
+WEB_LOG_GROUP_PREFIX = "/aws/lambda/corp-intel-poc-web"
 
 
 def _cdk_env(region: str, profile: str | None) -> dict[str, str]:
@@ -53,7 +59,7 @@ def _cdk_env(region: str, profile: str | None) -> dict[str, str]:
     env["AWS_REGION"] = region
     env["AWS_DEFAULT_REGION"] = region
     env["CDK_DEFAULT_REGION"] = region
-    env["ACIA_PHASE"] = os.environ.get("ACIA_PHASE", "2")
+    env["ENABLE_HOSTED_UI"] = "false"  # PocDataStack only; web stack is deleted directly
     env.pop("CDK_DEFAULT_ACCOUNT", None)
     env.pop("ACIA_SKIP_KB_DATA_SOURCES", None)
     return env
@@ -100,6 +106,113 @@ def empty_bucket(s3, bucket: str) -> int:
             # loop again to catch any newly listed versions/markers
             continue
     return deleted
+
+
+def empty_bucket_plain(s3, bucket: str) -> int:
+    """Delete all objects from an unversioned bucket (web bucket)."""
+    deleted = 0
+    try:
+        paginator = s3.get_paginator("list_objects_v2")
+        for page in paginator.paginate(Bucket=bucket):
+            objects = [{"Key": obj["Key"]} for obj in (page.get("Contents") or []) if obj.get("Key")]
+            if not objects:
+                continue
+            for i in range(0, len(objects), 1000):
+                chunk = objects[i:i + 1000]
+                resp = s3.delete_objects(Bucket=bucket, Delete={"Objects": chunk, "Quiet": True})
+                if resp.get("Errors"):
+                    raise RuntimeError(f"failed to delete {len(resp['Errors'])} objects from web bucket")
+                deleted += len(chunk)
+    except Exception as exc:  # noqa: BLE001
+        code = getattr(exc, "response", {}).get("Error", {}).get("Code", "")
+        if code in ("NoSuchBucket", "404"):
+            return deleted
+        raise
+    return deleted
+
+
+def cleanup_web_stack(session, *, timeout: int = 1200) -> dict[str, Any]:
+    """Delete the optional hosted UI stack, empty its bucket and remove its log groups."""
+    cfn = session.client("cloudformation")
+    s3 = session.client("s3")
+    logs = session.client("logs")
+    action = "not-found"
+    status = "DELETE_COMPLETE"
+    bucket = None
+    deleted_objects = 0
+    try:
+        stacks = cfn.describe_stacks(StackName=WEB_STACK_NAME).get("Stacks", [])
+    except Exception as exc:  # noqa: BLE001
+        code = getattr(exc, "response", {}).get("Error", {}).get("Code", "")
+        if code == "ValidationError" or "does not exist" in str(exc):
+            stacks = []
+        else:
+            raise
+    if stacks:
+        outputs = {o["OutputKey"]: o["OutputValue"] for o in stacks[0].get("Outputs", []) if "OutputKey" in o}
+        bucket = outputs.get("WebBucketName")
+        current = stacks[0].get("StackStatus", "")
+        if current == "DELETE_COMPLETE":
+            action = "already-deleted"
+        else:
+            deadline = time.monotonic() + timeout
+            while str(current).endswith("_IN_PROGRESS"):
+                if time.monotonic() >= deadline:
+                    raise TimeoutError(f"web stack still {current} before delete")
+                time.sleep(10)
+                current = cfn.describe_stacks(StackName=WEB_STACK_NAME)["Stacks"][0].get("StackStatus", "")
+            if bucket:
+                try:
+                    deleted_objects = empty_bucket_plain(s3, bucket)
+                except Exception as exc:  # noqa: BLE001
+                    code = getattr(exc, "response", {}).get("Error", {}).get("Code", type(exc).__name__)
+                    if code not in ("NoSuchBucket", "404"):
+                        raise
+            cfn.delete_stack(StackName=WEB_STACK_NAME)
+            action = "delete-requested"
+            deadline = time.monotonic() + timeout
+            while True:
+                try:
+                    st = cfn.describe_stacks(StackName=WEB_STACK_NAME).get("Stacks", [])
+                except Exception as exc:  # noqa: BLE001
+                    code = getattr(exc, "response", {}).get("Error", {}).get("Code", "")
+                    if code == "ValidationError" or "does not exist" in str(exc):
+                        status = "DELETE_COMPLETE"
+                        break
+                    raise
+                if not st or st[0].get("StackStatus") == "DELETE_COMPLETE":
+                    status = "DELETE_COMPLETE"
+                    break
+                if st[0].get("StackStatus") == "DELETE_FAILED":
+                    status = "DELETE_FAILED"
+                    raise RuntimeError(f"web stack deletion failed: {st[0].get('StackStatusReason', '')}")
+                if time.monotonic() >= deadline:
+                    status = "DELETE_TIMEOUT"
+                    break
+                time.sleep(10)
+    # Remove our Lambda log group (including any created earlier by a prior run).
+    log_names: list[str] = []
+    try:
+        resp = logs.describe_log_groups(logGroupNamePrefix=WEB_LOG_GROUP_PREFIX)
+        log_names = [str(g.get("logGroupName")) for g in resp.get("logGroups", []) if g.get("logGroupName")]
+        if resp.get("nextToken"):
+            token = resp["nextToken"]
+            while token:
+                resp = logs.describe_log_groups(logGroupNamePrefix=WEB_LOG_GROUP_PREFIX, nextToken=token)
+                log_names.extend(str(g.get("logGroupName")) for g in resp.get("logGroups", []) if g.get("logGroupName"))
+                token = resp.get("nextToken")
+    except Exception:  # noqa: BLE001
+        log_names = []
+    log_cleanup = _delete_log_groups(logs, log_names)
+    return {
+        "stack_name": WEB_STACK_NAME,
+        "action": action,
+        "status": status,
+        "deleted_objects": deleted_objects,
+        "log_groups_deleted": log_cleanup["deleted"],
+        "log_group_errors": log_cleanup["errors"],
+        "ok": status == "DELETE_COMPLETE" and not log_cleanup["errors"],
+    }
 
 
 def delete_s3tables_tables(s3tables, table_bucket_arn: str, namespace: str = "corp_intel") -> int:
@@ -342,6 +455,46 @@ def verify_clean(session, region: str) -> dict[str, Any]:
         code = getattr(exc, "response", {}).get("Error", {}).get("Code", "")
         if code != "ValidationError" and "does not exist" not in str(exc):
             errors["agentcore_stack"] = str(code)
+    web_stack_present = False
+    try:
+        st = cfn.describe_stacks(StackName=WEB_STACK_NAME).get("Stacks", [])
+        web_stack_present = bool(st and st[0].get("StackStatus") != "DELETE_COMPLETE")
+    except Exception as exc:  # noqa: BLE001
+        code = getattr(exc, "response", {}).get("Error", {}).get("Code", "")
+        if code != "ValidationError" and "does not exist" not in str(exc):
+            errors["web_stack"] = str(code)
+    lambda_client = session.client("lambda")
+
+    def _web_functions() -> list[str]:
+        out: list[str] = []
+        paginator = lambda_client.get_paginator("list_functions")
+        for page in paginator.paginate():
+            for fn in page.get("Functions", []) or []:
+                name = str(fn.get("FunctionName") or "")
+                if name.startswith("corp-intel-poc-web"):
+                    out.append(name)
+        return out
+
+    web_lambda_functions = safe("lambda", _web_functions, [])
+    cloudfront_client = session.client("cloudfront")
+
+    def _web_distributions() -> list[str]:
+        out: list[str] = []
+        resp = cloudfront_client.list_distributions()
+        items = (resp.get("DistributionList") or {}).get("Items") or []
+        for dist in items:
+            comment = str(dist.get("Comment") or "")
+            if "corp-intel-poc-web" in comment:
+                out.append(str(dist.get("Id")))
+        return out
+
+    web_cloudfront_distributions = safe("cloudfront", _web_distributions, [])
+    logs_client = session.client("logs")
+    web_log_groups = safe(
+        "logs",
+        lambda: [g.get("logGroupName") for g in logs_client.describe_log_groups(logGroupNamePrefix=WEB_LOG_GROUP_PREFIX).get("logGroups", [])],
+        [],
+    )
     ctx_client = session.client("context", config=Config(read_timeout=120, connect_timeout=10, retries={"max_attempts": 2}))
     context_info = verify_context_clean(ctx_client)
     for k, v in (context_info.get("context_verification_errors") or {}).items():
@@ -358,12 +511,32 @@ def verify_clean(session, region: str) -> dict[str, Any]:
         "agentcore_harnesses": agentcore_harnesses,
         "agentcore_policy_engines": agentcore_policy_engines,
         "agentcore_stack_present": agentcore_stack_present,
+        "web_stack_present": web_stack_present,
+        "web_lambda_functions": web_lambda_functions,
+        "web_cloudfront_distributions": web_cloudfront_distributions,
+        "web_log_groups": web_log_groups,
         "context_agent_contexts": context_info.get("context_agent_contexts", []),
         "context_connections": context_info.get("context_connections", []),
         "context_ontologies": context_info.get("context_ontologies", []),
         "context_curation_policies": context_info.get("context_curation_policies", []),
         "verification_errors": errors,
-        "clean": not any([buckets, table_buckets, tables, connections, glue_databases, roles, kbs, agentcore_gateways, agentcore_harnesses, agentcore_policy_engines, agentcore_stack_present])
+        "clean": not any([
+            buckets,
+            table_buckets,
+            tables,
+            connections,
+            glue_databases,
+            roles,
+            kbs,
+            agentcore_gateways,
+            agentcore_harnesses,
+            agentcore_policy_engines,
+            agentcore_stack_present,
+            web_stack_present,
+            web_lambda_functions,
+            web_cloudfront_distributions,
+            web_log_groups,
+        ])
         and bool(context_info.get("context_clean")),
     }
 
@@ -438,19 +611,21 @@ def main(argv: list[str] | None = None) -> int:
         sys.stderr.reconfigure(errors="replace")
     except Exception:  # noqa: BLE001 - non-reconfigurable stream in tests/pipes
         pass
-    parser = argparse.ArgumentParser(description="Tear down the Phase 1 data stack")
+    parser = argparse.ArgumentParser(description="Tear down the ACIA stack")
     parser.add_argument("--apply", action="store_true", help="actually delete/empty AWS resources (default: dry run)")
     parser.add_argument("--region", default="us-east-1")
     parser.add_argument("--profile", default=None)
     parser.add_argument("--skip-verify", action="store_true")
     parser.add_argument("--skip-context", action="store_true", help="skip AWS Context resource cleanup (not recommended)")
     parser.add_argument("--skip-agentcore", action="store_true", help="skip AgentCore stack/harness/eval cleanup (not recommended)")
+    parser.add_argument("--skip-web", action="store_true", help="skip optional hosted UI stack cleanup")
     parser.add_argument("--context-timeout", type=float, default=420.0, help="seconds to wait for Context deletes (ontology cooldown)")
     args = parser.parse_args(argv)
 
     if not args.apply:
         print("DRY RUN: ACIA teardown sequence (no AWS calls):")
-        print("  0. delete Phase 4 Gateway policy policies, then delete AgentCore CDK stack (gateways/harnesses/policy engine) and PoC-owned harness runtime + evaluation log groups")
+        print("  0. delete Gateway policy policies, then delete AgentCore CDK stack (gateways/harnesses/policy engine) and PoC-owned harness runtime + evaluation log groups")
+        print("  0b. if present, empty and delete the optional hosted UI stack (PocWebStack) and its Lambda log groups")
         print("  1. delete ACIA-owned Context resources (Agent Context, curation policy, connections, custom ontologies) and wait")
         print("  2. empty versioned raw and KB S3 buckets (all versions/delete markers)")
         print("  2b. Lake Formation cleanup (if configured): revoke demo grants, restore IAM catalog defaults, deregister S3 Tables location")
@@ -472,9 +647,20 @@ def main(argv: list[str] | None = None) -> int:
     cfn = session.client("cloudformation")
     report: dict[str, Any] = {"started_at": utc_now(), "region": args.region, "steps": {}}
 
+    # 0b. Optional hosted UI stack (independent of data/AgentCore stacks).
+    if not args.skip_web:
+        print("Deleting optional hosted UI stack (PocWebStack) if present...")
+        web_cleanup = cleanup_web_stack(session)
+        report["steps"]["web_cleanup"] = web_cleanup
+        print(
+            f"Hosted UI cleanup ok={web_cleanup.get('ok')} action={web_cleanup.get('action')} "
+            f"status={web_cleanup.get('status')} deleted_objects={web_cleanup.get('deleted_objects')} "
+            f"log_groups_deleted={len(web_cleanup.get('log_groups_deleted', []))}"
+        )
+
     # 0. AgentCore stack + harness/eval log groups first (harnesses/gateways).
     if not args.skip_agentcore:
-        print("Deleting Phase 4 Gateway policy policies before AgentCore stack teardown...")
+        print("Deleting Gateway policies before AgentCore stack teardown...")
         try:
             from policy_provision import main as policy_main
 
@@ -530,7 +716,7 @@ def main(argv: list[str] | None = None) -> int:
             raise
 
     s3 = session.client("s3")
-    # Clean up the optional Phase 4 Lake Formation spike while the table bucket and
+    # Clean up the optional Lake Formation spike while the table bucket and
     # catalog still exist: revoke user grants, restore IAM catalog defaults and
     # deregister the S3 Tables location before S3 Tables objects and the stack go.
     from lf_provision import cleanup_lf
@@ -604,7 +790,7 @@ def main(argv: list[str] | None = None) -> int:
 
     glue_post = apply_glue_discovery_post_state(
         session.client("glue"),
-        PROJECT_ROOT / "artifacts" / "phase2" / "glue-discovery-pre-state.json",
+        PROJECT_ROOT / "artifacts" / "context" / "glue-discovery-pre-state.json",
     )
     report["steps"]["glue_discovery_post_state"] = glue_post
     print(f"Glue catalog discovery post-state: {glue_post}")
@@ -618,16 +804,16 @@ def main(argv: list[str] | None = None) -> int:
         and glue_post.get("ok", True)
         and lf_cleanup.get("ok", True)
         and (report["steps"].get("agentcore_cleanup", {}) or {}).get("ok", True)
+        and (report["steps"].get("web_cleanup", {}) or {}).get("ok", True)
     )
-    PHASE1_ARTIFACTS.mkdir(parents=True, exist_ok=True)
-    write_json(PHASE1_ARTIFACTS / "teardown_report.json", report)
-    from context_provision import PHASE2_ARTIFACTS
-
-    PHASE2_ARTIFACTS.mkdir(parents=True, exist_ok=True)
-    write_json(PHASE2_ARTIFACTS / "teardown_report.json", report)
-    PHASE3_ARTIFACTS.mkdir(parents=True, exist_ok=True)
-    write_json(PHASE3_ARTIFACTS / "teardown_report.json", report)
-    print(f"Teardown report: artifacts/phase1/teardown_report.json, artifacts/phase2/teardown_report.json and artifacts/phase3/teardown_report.json (ok={report['ok']})")
+    if report["ok"]:
+        mark_deployment_torn_down(PROJECT_ROOT, region=args.region)
+    else:
+        # Never leave stale local state claiming the stack is still active.
+        write_deployment_status(PROJECT_ROOT, deployed=False, region=args.region)
+    ARTIFACTS_DIR.mkdir(parents=True, exist_ok=True)
+    write_json(ARTIFACTS_DIR / "teardown_report.json", report)
+    print(f"Teardown report: artifacts/teardown_report.json (ok={report['ok']})")
     return 0 if report["ok"] else 1
 
 

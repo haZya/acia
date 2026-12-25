@@ -159,7 +159,7 @@ def test_forbidden_paths_are_flagged(tmp_path: Path) -> None:
     _commit(
         repo,
         {
-            "artifacts/phase0/out.json": "{}\n",
+            "artifacts/preflight/out.json": "{}\n",
             "config/local/acl-users.yaml": "roles: {}\n",
             "infra/cdk.out/manifest.json": "{}\n",
             "data/kb/restricted/global-acl.json": "[]\n",
@@ -173,7 +173,7 @@ def test_forbidden_paths_are_flagged(tmp_path: Path) -> None:
     assert rc == 1
     flagged = {f["path"] for f in findings if f["category"] == "forbidden-path"}
     assert {
-        "artifacts/phase0/out.json",
+        "artifacts/preflight/out.json",
         "config/local/acl-users.yaml",
         "infra/cdk.out/manifest.json",
         "data/kb/restricted/global-acl.json",

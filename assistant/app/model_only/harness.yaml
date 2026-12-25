@@ -87,7 +87,6 @@ environment:
 tags:
   project: corp-intel-poc
   env: poc
-  phase: "3"
 
 # CLI project build settings are not CreateHarness properties.
 # dockerfile: Dockerfile

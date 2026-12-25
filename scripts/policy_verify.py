@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
 """Verify AgentCore Gateway policy enforcement with direct Gateway MCP calls (no harness/LLM).
 
-Default mode is a DRY RUN. Pass --apply only after explicit approval: calls go
-through the deployed Context gateway (small Gateway/Context data-plane charges;
-no model inference).
+Dry run by default; `--apply` calls the deployed Context gateway (small
+Gateway/Context data-plane charges; no model inference).
 
 Checks:
   * an allowed retrieval tool (SearchAgentContext) succeeds with policy attached;
   * a forbidden non-retrieval/admin tool (ListAgentContexts) is blocked in ENFORCE
     mode (or observed/logged in LOG_ONLY mode);
-  * optionally collects policy-related CloudWatch metrics names for audit evidence.
+  * optionally collects policy-related CloudWatch metric names for audit evidence.
 """
 from __future__ import annotations
 
@@ -29,7 +28,7 @@ from common import (
     write_json,
 )
 
-PHASE4_ARTIFACTS = PROJECT_ROOT / "artifacts" / "phase4"
+IDENTITY_ARTIFACTS = PROJECT_ROOT / "artifacts" / "identity"
 ALLOWED_TOOL = "context___context___SearchAgentContext"
 FORBIDDEN_TOOL = "context___context___ListAgentContexts"
 
@@ -119,7 +118,7 @@ def main(argv: list[str] | None = None) -> int:
     if not args.apply:
         print("policy_verify: DRY RUN - no AWS calls performed.")
         print(f"  would call allowed tool {ALLOWED_TOOL} and forbidden tool {FORBIDDEN_TOOL} via the Context gateway,")
-        print("  check mode (LOG_ONLY vs ENFORCE), and write artifacts/phase4/policy_enforcement.json.")
+        print("  check mode (LOG_ONLY vs ENFORCE), and write artifacts/identity/policy_enforcement.json.")
         return 0
 
     resolved_profile = resolve_aws_profile(args.profile)
@@ -160,13 +159,13 @@ def main(argv: list[str] | None = None) -> int:
     if args.expect_mode and current_mode != args.expect_mode:
         report["ok"] = False
         report["error"] = f"gateway mode is {current_mode}, expected {args.expect_mode}"
-        PHASE4_ARTIFACTS.mkdir(parents=True, exist_ok=True)
-        write_json(PHASE4_ARTIFACTS / "policy_enforcement.json", report)
+        IDENTITY_ARTIFACTS.mkdir(parents=True, exist_ok=True)
+        write_json(IDENTITY_ARTIFACTS / "policy_enforcement.json", report)
         print(f"policy_verify: gateway mode is {current_mode}, expected {args.expect_mode}")
         return 1
 
     sid, init_msgs, status, raw = mcp_connect(
-        url, "bedrock-agentcore", args.region, creds, "acia-phase4-policy"
+        url, "bedrock-agentcore", args.region, creds, "acia-policy"
     )
     if status != 200 or not any(isinstance(m, dict) and "result" in m for m in init_msgs):
         print(f"policy_verify: MCP initialize failed (status={status}): {redact_aws_text(raw)[:200]}")
@@ -210,9 +209,9 @@ def main(argv: list[str] | None = None) -> int:
             session.client("cloudwatch"), str(engine_id or ""), str(engine_name or "")
         )
     report["ok"] = bool(evidence["ok"])
-    PHASE4_ARTIFACTS.mkdir(parents=True, exist_ok=True)
+    IDENTITY_ARTIFACTS.mkdir(parents=True, exist_ok=True)
     sanitized = json.loads(redact_aws_text(json.dumps(report, default=str)))
-    write_json(PHASE4_ARTIFACTS / "policy_enforcement.json", sanitized)
+    write_json(IDENTITY_ARTIFACTS / "policy_enforcement.json", sanitized)
     print(
         f"policy_verify: mode={current_mode} allowed_ok={evidence['allowed_ok']} "
         f"forbidden_blocked={evidence['forbidden_blocked']} policy_hint={evidence['forbidden_policy_hint']} "

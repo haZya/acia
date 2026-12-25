@@ -1,4 +1,4 @@
-"""Unit tests for Phase 4 direct Gateway policy verification helpers (no live AWS)."""
+"""Unit tests for direct Gateway policy verification helpers (no live AWS)."""
 from __future__ import annotations
 
 from policy_verify import evaluate_policy_evidence

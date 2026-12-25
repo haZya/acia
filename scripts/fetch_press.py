@@ -38,7 +38,7 @@ BROWSER_UA = (
 )
 RAW_PRESS_DIR = PROJECT_ROOT / "data" / "raw" / "press"
 RAW_NEWS_DIR = PROJECT_ROOT / "data" / "raw" / "news"
-FAILURES_PATH = PROJECT_ROOT / "artifacts" / "phase1" / "press_fetch_failures.json"
+FAILURES_PATH = PROJECT_ROOT / "artifacts" / "data" / "press_fetch_failures.json"
 
 _REMOVE_TAGS = ("script", "style", "noscript", "iframe", "form", "button", "svg", "nav", "aside", "footer")
 _TRENDING_RE = re.compile(r"trending news|related stories|more from|you might also like|newsletter sign", re.IGNORECASE)

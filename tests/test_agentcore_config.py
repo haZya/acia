@@ -49,8 +49,8 @@ def test_agentcore_project_config_has_required_resources():
         "service": "context-mcp",
         "region": "us-east-1",
     }
-    # Phase 4: policy engine attached to the Context gateway, policies provisioned
-    # after deploy with the deployed gateway ARN (statement lives in policies/*.cedar).
+    # Policy engine attached to the Context gateway; policies are provisioned after
+    # deploy with the deployed gateway ARN (statements live in policies/*.cedar).
     assert gateways["corp-intel-context-gw"]["policyEngineConfiguration"] == {
         "policyEngineName": "context_policy",
         "mode": "ENFORCE",

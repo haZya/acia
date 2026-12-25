@@ -78,5 +78,5 @@ def test_parse_result_events_groups_and_averages_scores():
 def test_safe_names_and_log_group():
     assert rae._safe_name("2026-12-22T18:00:00Z") == "2026_12_22T18_00_00Z"[:24]
     lg = rae._log_group_for_run("20261222T180000Z")
-    assert lg.startswith("/acia/phase3/eval-")
+    assert lg.startswith("/acia/eval-")
     assert ":" not in lg

@@ -23,6 +23,7 @@ import yaml
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 CONFIG_DIR = PROJECT_ROOT / "config"
 LOCAL_DIR = CONFIG_DIR / "local"
+DEPLOYMENT_STATUS_REL = Path("artifacts") / "deployment-status.json"
 
 EXAMPLE_EMAIL_DOMAINS = ("example.com", "example.org", "example.net")
 _SECRET_PATTERNS = (
@@ -93,6 +94,49 @@ def load_local_config() -> dict[str, Any]:
         return {}
     data = load_yaml(path)
     return data if isinstance(data, dict) else {}
+
+
+def read_deployment_status(root: Path = PROJECT_ROOT) -> dict[str, Any]:
+    """Read local deployment marker written by up/teardown/agentcore_deploy.
+
+    Missing marker (legacy artifacts) returns an empty dict; callers fall back
+    to inspecting artifacts/agentcore-state.json.
+    """
+    path = Path(root) / DEPLOYMENT_STATUS_REL
+    if not path.exists():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def write_deployment_status(root: Path = PROJECT_ROOT, **updates: Any) -> dict[str, Any]:
+    """Merge fields into the local deployment marker (untracked artifacts/)."""
+    current = read_deployment_status(root)
+    current.update(updates)
+    current["updated_at"] = utc_now()
+    write_json(Path(root) / DEPLOYMENT_STATUS_REL, current)
+    return current
+
+
+def mark_deployment_active(root: Path = PROJECT_ROOT, **updates: Any) -> dict[str, Any]:
+    status = read_deployment_status(root)
+    status.update(updates)
+    status["deployed"] = True
+    status.pop("torn_down_at", None)
+    return write_deployment_status(root, **status)
+
+
+def mark_deployment_torn_down(root: Path = PROJECT_ROOT, **updates: Any) -> dict[str, Any]:
+    status = read_deployment_status(root)
+    status.update(updates)
+    status["deployed"] = False
+    status["agentcore"] = False
+    status["hosted_ui"] = False
+    status["torn_down_at"] = utc_now()
+    return write_deployment_status(root, **status)
 
 
 # ---------------------------------------------------------------------------

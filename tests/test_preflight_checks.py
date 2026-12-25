@@ -7,7 +7,7 @@ import pytest
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
-import phase0_checks as p0  # noqa: E402
+import preflight_checks as p0  # noqa: E402
 
 
 def test_scrub_text_removes_identifiers_but_keeps_examples() -> None:

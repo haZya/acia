@@ -1,4 +1,4 @@
-// ACIA Phase 4 - Context gateway retrieval allowlist.
+// ACIA Context gateway retrieval allowlist.
 // Permits only the conversational retrieval tools for authenticated IAM callers.
 // The service requires a specific gateway ARN; the placeholder below is rendered
 // with the in-stack Context gateway ARN token during CDK synthesis.

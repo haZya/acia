@@ -1,4 +1,4 @@
-// ACIA Phase 4 - explicit deny for Context curation/admin and non-retrieval tools
+// ACIA explicit deny for Context curation/admin and non-retrieval tools
 // exposed through the Context gateway target. The policy engine is default-deny and
 // forbid-wins, so this also documents intent and blocks these actions even if a
 // broader permit is added later. The placeholder is rendered at CDK synthesis time.

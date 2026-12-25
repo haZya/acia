@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local identity configuration helpers for Phase 4 (identity-aware retrieval).
+"""Local identity configuration helpers (identity-aware retrieval).
 
 Real IAM Identity Center identity store ARNs, SSO profile names and ACL emails are
 local-only: read them from environment variables or gitignored `config/local/` and

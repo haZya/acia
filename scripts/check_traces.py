@@ -3,7 +3,7 @@
 
 Read-only: calls `agentcore traces harness list --json` for each deployed
 harness and checks that every raw run's session id appears in the trace list.
-Writes untracked evidence to artifacts/phase3/trace_check_<run_id>.json.
+Writes untracked evidence to artifacts/agentcore/trace_check_<run_id>.json.
 """
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from agentcore_state import PHASE3_ARTIFACTS, load_agentcore_state
+from agentcore_state import AGENTCORE_ARTIFACTS, load_agentcore_state
 from common import PROJECT_ROOT, load_config, redact_aws_text, resolve_aws_profile, utc_now, write_json
 from score_runs import load_raw_runs
 
@@ -145,7 +145,7 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     report["all_sessions_have_traces"] = not missing_any
-    out = PHASE3_ARTIFACTS / f"trace_check_{args.run_id}.json"
+    out = AGENTCORE_ARTIFACTS / f"trace_check_{args.run_id}.json"
     write_json(out, report)
     print(f"Trace check saved: {out} (all_sessions_have_traces={report['all_sessions_have_traces']})")
     return 0 if not missing_any else 1

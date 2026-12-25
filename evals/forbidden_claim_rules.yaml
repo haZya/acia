@@ -1,4 +1,4 @@
-# Deterministic forbidden-claim and leakage rules for Phase 3 scoring.
+# Deterministic forbidden-claim and leakage rules for evaluation scoring.
 # Regexes are evaluated case-insensitively. A rule matches when `pattern` is
 # found and `unless_pattern` (when present) is not found anywhere in the answer.
 # These rules complement (do not replace) the AgentCore LLM-as-a-judge scores.

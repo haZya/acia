@@ -1,4 +1,4 @@
-"""Unit tests for Phase 4 ACL matrix deterministic evaluation logic (no live AWS)."""
+"""Unit tests for ACL matrix deterministic evaluation logic (no live AWS)."""
 from __future__ import annotations
 
 from pathlib import Path

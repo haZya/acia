@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Run AgentCore Evaluations (batch) on saved harness sessions with golden-set ground truth.
 
-Default mode is a DRY RUN. Pass --apply only after explicit approval: this
-creates a CloudWatch results log group, starts AgentCore batch evaluation jobs
-(paid judge model + orchestration tasks), and polls them to completion.
+Dry run by default; `--apply` creates a CloudWatch results log group, starts
+AgentCore batch evaluation jobs (paid judge model + orchestration tasks), and
+polls them to completion.
 
 Reads raw runs from artifacts/eval/<run_id>/ and writes:
   artifacts/eval/<run_id>/scores/agentcore_scores.json
@@ -39,7 +39,6 @@ from score_runs import load_raw_runs
 
 GOLDEN_SET_PATH = PROJECT_ROOT / "evals" / "golden_set.yaml"
 EVAL_ROOT = PROJECT_ROOT / "artifacts" / "eval"
-PHASE3_ARTIFACTS = PROJECT_ROOT / "artifacts" / "phase3"
 DEFAULT_EVALUATORS = [
     "Builtin.Correctness",
     "Builtin.GoalSuccessRate",
@@ -56,7 +55,7 @@ def _safe_name(text: str) -> str:
 
 def _log_group_for_run(run_id: str) -> str:
     safe = re.sub(r"[^A-Za-z0-9_-]", "-", run_id)[:60]
-    return f"/acia/phase3/eval-{safe}"
+    return f"/acia/eval-{safe}"
 
 
 def resolve_harness_runtime(control, state: dict[str, Any], harness_arn: str | None, harness_name: str) -> dict[str, Any]:
@@ -371,7 +370,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         logs.create_log_group(
             logGroupName=result_log_group,
-            tags={"project": "corp-intel-poc", "env": "poc", "phase": "3"},
+            tags={"project": "corp-intel-poc", "env": "poc"},
         )
     except ClientError as exc:
         code = exc.response.get("Error", {}).get("Code", "")
@@ -434,7 +433,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             request = {
                 "batchEvaluationName": job_name,
-                "description": f"ACIA Phase 3 {arm} evaluation for run {args.run_id}",
+                "description": f"ACIA {arm} evaluation for run {args.run_id}",
                 "evaluators": [{"evaluatorId": eid} for eid in evaluators],
                 "dataSourceConfig": {
                     "cloudWatchLogs": {
@@ -448,7 +447,7 @@ def main(argv: list[str] | None = None) -> int:
                     "cloudWatchConfig": {
                         "logGroupName": result_log_group,
                         "logStreamName": stream_name,
-                        "metricsNamespace": "ACIA/Phase3Evaluations",
+                        "metricsNamespace": "ACIA/Evaluations",
                         "resultDestination": "DEDICATED_LOG_GROUP",
                     }
                 },

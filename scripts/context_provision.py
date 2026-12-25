@@ -1,47 +1,31 @@
 #!/usr/bin/env python3
-"""Provision/update the AWS Context semantic layer for the ACIA PoC (Phase 2).
+"""Provision and update the AWS Context semantic layer.
 
-Default mode is a DRY RUN. Pass --apply only after explicit approval for the
-specific Context Create*/Update*/StartTask/Accept*/Reject* calls.
+Dry run by default; pass --apply (with explicit approval) for the Context
+Create*/Update*/StartTask/Accept*/Reject* calls.
 
 Stages (--stage):
   ontology          Create (or reuse) the custom corporate-intelligence ontology.
-  connections       Create/update glue-s3tables-financials, glue-dynamodb-events,
-                    and kb-corp-docs connections and wait for ACTIVE.
-  agent-context     Create/update Agent Context corp-intel-poc with the three
-                    connection mappings and wait for ACTIVE.
-  grounding         Ensure the custom ontology is imported (StartTask
-                    importOntology if needed), poll curation proposals, accept
-                    only allowlisted links (dropping non-allowlisted column
-                    links), and reject the rest with recorded reasons.
-  customization     StartTask importDataDictionary + importVerifiedQueries.
-  instructions      Create/replace retrieval instructions via CreateChangeSet
-                    (accepts the held proposal if a direct-modification curation
-                    policy is active).
-  curation-policy   Optional: create/associate a curation policy that holds
-                    DIRECT_MODIFICATION changesets for the review-loop demo.
-  status            Print local state summary (no AWS calls).
-  all               Run ontology -> connections -> agent-context -> grounding ->
-                    customization -> [curation-policy if --hold-direct-changes] ->
-                    instructions.
+  connections       Create/update the Glue S3 Tables, Glue DynamoDB and KB
+                    connections and wait for ACTIVE.
+  agent-context     Create/update the Agent Context with the three connection
+                    mappings and wait for ACTIVE.
+  grounding         Ensure the custom ontology is imported, poll curation
+                    proposals, accept only allowlisted links (dropping other
+                    column links), and reject the rest with recorded reasons.
+  customization     importDataDictionary + importVerifiedQueries tasks.
+  instructions      Set retrieval instructions via CreateChangeSet.
+  curation-policy   Optional: hold DIRECT_MODIFICATION changesets for review.
+  status            Print the local state summary (no AWS calls).
+  all               Run the stages above in order.
 
-State is persisted in untracked artifacts/context-state.json; a compact copy of
-the IDs needed by Phase 3 is written to untracked artifacts/context-ids.json.
-Real account IDs, ARNs, and emails are never written to tracked files or printed
-to stdout/stderr; boto3 errors are passed through redact_aws_text.
+State is stored in untracked artifacts/context-state.json, with a compact ID
+summary in artifacts/context-ids.json. Real account IDs, ARNs and emails are
+never printed.
 
-Provisioned via SDK because no public CloudFormation resource types
-(AWS::Context::*) or CDK L1/L2 constructs exist as of December 2026;
-re-evaluate and migrate to IaC when CFN/CDK support ships.
-Docs: automation/IaC status
-  https://docs.aws.amazon.com/context/latest/userguide/automation-and-infrastructure.html
-API reference (CreateOntology, CreateConnection, CreateAgentContext, StartTask,
-curation proposals/change sets, AgenticRetrieveStream, ExecuteSql):
-  https://docs.aws.amazon.com/context/latest/APIReference/Welcome.html
-Grounding, customization and retrieval-instruction guides:
-  https://docs.aws.amazon.com/context/latest/userguide/ontology-grounding-start.html
-  https://docs.aws.amazon.com/context/latest/userguide/ontology-grounding-review.html
-  https://docs.aws.amazon.com/context/latest/userguide/retrieval-instructions.html
+Provisioned with boto3 because CloudFormation/CDK support for AWS Context is not
+available. API reference: https://docs.aws.amazon.com/context/latest/APIReference/Welcome.html
+IaC: https://docs.aws.amazon.com/context/latest/userguide/automation-and-infrastructure.html
 """
 from __future__ import annotations
 
@@ -87,9 +71,9 @@ GROUNDING_ALLOWLIST_PATH = CONTEXT_DIR / "grounding_allowlist.yaml"
 ARTIFACTS_DIR = PROJECT_ROOT / "artifacts"
 STATE_PATH = ARTIFACTS_DIR / "context-state.json"
 IDS_PATH = ARTIFACTS_DIR / "context-ids.json"
-PHASE2_ARTIFACTS = ARTIFACTS_DIR / "phase2"
-GROUNDING_ARTIFACT = PHASE2_ARTIFACTS / "grounding_decisions.json"
-GROUNDING_PROPOSALS_ARTIFACT = PHASE2_ARTIFACTS / "grounding_proposals.json"
+CONTEXT_ARTIFACTS = ARTIFACTS_DIR / "context"
+GROUNDING_ARTIFACT = CONTEXT_ARTIFACTS / "grounding_decisions.json"
+GROUNDING_PROPOSALS_ARTIFACT = CONTEXT_ARTIFACTS / "grounding_proposals.json"
 RENDERED_QUERIES_PATH = ARTIFACTS_DIR / "context" / "query_examples.rendered.sql"
 
 ONTOLOGY_NAME = "corp-intel-corporate-intelligence"
@@ -100,7 +84,7 @@ ONTOLOGY_DESCRIPTION = (
 AGENT_CONTEXT_NAME = "corp-intel-poc"
 AGENT_CONTEXT_DESCRIPTION = (
     "ACIA Agent Context over S3 Tables financials, DynamoDB corporate events and the Managed Knowledge Base "
-    "(public documents; restricted documents require end-user identity in Phase 4)."
+    "(public documents; restricted documents require an authorized end-user identity)."
 )
 CONNECTION_NAMES = {
     "s3tables": "glue-s3tables-financials",
@@ -112,7 +96,7 @@ BUILTIN_ONTOLOGY_ARNS = {
     "enterprise": "arn:aws:context:{region}::ontology/enterprise",
     "business_process": "arn:aws:context:{region}::ontology/business-process",
 }
-TAGS = {"project": "corp-intel-poc", "env": "poc", "phase": "2"}
+TAGS = {"project": "corp-intel-poc", "env": "poc"}
 CURATION_POLICY_NAME = "corp-intel-hold-direct-modifications"
 CURATION_POLICY_DOCUMENT = """forbid (
   principal,
@@ -171,7 +155,7 @@ def save_state(state: dict[str, Any], path: Path = STATE_PATH) -> Path:
 
 
 def save_context_ids(state: dict[str, Any], path: Path = IDS_PATH) -> None:
-    """Write the compact ID file consumed by Phase 3 harness config."""
+    """Write a compact summary of Context resource IDs."""
     ids: dict[str, Any] = {
         "region": state.get("region"),
         "agent_context_id": (state.get("agent_context") or {}).get("id"),
@@ -1736,7 +1720,7 @@ class ContextProvisioner:
         if existing is None:
             created = self.client.create_curation_policy(
                 name=CURATION_POLICY_NAME,
-                description="ACIA Phase 2 optional demo policy: hold DIRECT_MODIFICATION changesets for curator review.",
+                description="ACIA optional demo policy: hold DIRECT_MODIFICATION changesets for curator review.",
                 policyDocument=CURATION_POLICY_DOCUMENT,
                 tags=TAGS,
             )
@@ -2186,7 +2170,7 @@ def _print_status(state: dict[str, Any]) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Provision/update the ACIA AWS Context semantic layer (Phase 2)")
+    parser = argparse.ArgumentParser(description="Provision or update the ACIA AWS Context semantic layer")
     parser.add_argument("--apply", action="store_true", help="actually mutate AWS (default: dry run, no AWS calls)")
     parser.add_argument("--dry-run", action="store_true", help="explicit dry run (default)")
     parser.add_argument(
@@ -2232,7 +2216,7 @@ def main(argv: list[str] | None = None) -> int:
             outputs = load_stack_outputs()
     except FileNotFoundError:
         if apply:
-            print("context_provision: missing artifacts/stack-outputs.json; deploy the Phase 1 stack and export outputs first", file=sys.stderr)
+            print("context_provision: missing artifacts/stack-outputs.json; deploy the data stack and export outputs first", file=sys.stderr)
             return 2
         outputs = {}
 
@@ -2283,7 +2267,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             print(
                 "WARNING: no IAM Identity Center identity store ARN resolved; Agent Context will trust "
-                "same-account identity sources only (set ACIA_IDENTITY_STORE_ARN or local config for Phase 4)."
+                "same-account identity sources only (set ACIA_IDENTITY_STORE_ARN or local config for identity-aware retrieval)."
             )
     provisioner = ContextProvisioner(
         client,

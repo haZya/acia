@@ -1,16 +1,15 @@
 #!/usr/bin/env python3
-"""Provision ACIA Gateway policy engine policies and enforcement mode (Phase 4).
+"""Provision Gateway policy engine policies and enforcement mode.
 
-Why this is a script instead of inline CDK policies: AgentCore Policy requires each
-policy statement to name a specific gateway ARN, and a policy resource that refers
-to a gateway in the same CloudFormation stack creates a dependency cycle. The
-documented workflow is to deploy the gateway/engine first, then create policies
-referencing the deployed gateway ARN. Policy files stay commit-safe with a
-<CONTEXT_GATEWAY_ARN> placeholder; the real ARN is read from local untracked
-artifacts/agentcore-state.json and only substituted at apply time.
+Policy provisioning is a post-deploy script rather than inline CDK because
+AgentCore Policy requires each statement to name a specific gateway ARN, and a
+policy resource referring to a gateway in the same CloudFormation stack creates a
+dependency cycle. Policy files stay commit-safe with a `<CONTEXT_GATEWAY_ARN>`
+placeholder; the real ARN is read from untracked artifacts/agentcore-state.json
+and substituted only at apply time.
 
-Default mode is a DRY RUN. Pass --apply only after explicit approval (mutating
-AgentCore Policy/Control calls). Never prints real gateway ARNs/account IDs.
+Dry run by default; `--apply` mutates AgentCore Policy resources. Real gateway
+ARNs and account IDs are never printed.
 """
 from __future__ import annotations
 
@@ -38,7 +37,7 @@ from common import (
 
 POLICY_DIR = PROJECT_ROOT / "assistant" / "policies"
 POLICY_MANIFEST_PATH = POLICY_DIR / "policies.yaml"
-PHASE4_ARTIFACTS = PROJECT_ROOT / "artifacts" / "phase4"
+IDENTITY_ARTIFACTS = PROJECT_ROOT / "artifacts" / "identity"
 GATEWAY_PLACEHOLDER = "<CONTEXT_GATEWAY_ARN>"
 _GATEWAY_ARN_RE = re.compile(r"^arn:aws:bedrock-agentcore:[a-z0-9-]+:\d{12}:gateway/[a-z0-9-]+$")
 _MODES = ("LOG_ONLY", "ENFORCE")
@@ -431,7 +430,7 @@ def set_gateway_mode(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Provision ACIA Gateway policy engine policies/mode (Phase 4)")
+    parser = argparse.ArgumentParser(description="Provision Gateway policy engine policies/mode")
     parser.add_argument("--apply", action="store_true", help="actually mutate AgentCore Policy (default: dry run)")
     parser.add_argument("--region", default="us-east-1")
     parser.add_argument("--profile", default=None)
@@ -479,8 +478,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.delete:
             report = {"at": utc_now(), "region": args.region, "delete": {"results": [], "ok": True, "action": "policy_engine_absent"}}
             print(f"policy_provision: delete skipped ({redact_aws_text(str(exc))})")
-            PHASE4_ARTIFACTS.mkdir(parents=True, exist_ok=True)
-            write_json(PHASE4_ARTIFACTS / "policy_provision.json", report)
+            IDENTITY_ARTIFACTS.mkdir(parents=True, exist_ok=True)
+            write_json(IDENTITY_ARTIFACTS / "policy_provision.json", report)
             return 0
         raise
     gateway = find_gateway(control, manifest["gateway"], project_name=project_name, target_name=target_name)
@@ -545,9 +544,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     engines_state[manifest["policy_engine"]] = engine_entry
     write_json(state_path, state)
-    PHASE4_ARTIFACTS.mkdir(parents=True, exist_ok=True)
-    write_json(PHASE4_ARTIFACTS / "policy_provision.json", report)
-    print(f"policy_provision complete (ok={rc == 0}); report artifacts/phase4/policy_provision.json")
+    IDENTITY_ARTIFACTS.mkdir(parents=True, exist_ok=True)
+    write_json(IDENTITY_ARTIFACTS / "policy_provision.json", report)
+    print(f"policy_provision complete (ok={rc == 0}); report artifacts/identity/policy_provision.json")
     return rc
 
 

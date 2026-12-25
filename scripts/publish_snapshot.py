@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Publish the frozen snapshot to S3 raw/KB buckets, S3 Tables (Iceberg) and DynamoDB.
 
-Default mode is a DRY RUN. Pass --apply only after explicit approval (mutating/paid
-AWS calls: S3 writes, S3 Tables writes, DynamoDB writes).
+Dry run by default; `--apply` performs S3, S3 Tables and DynamoDB writes.
 
 Steps with --apply:
   1. Read stack outputs (artifacts/stack-outputs.json) from CloudFormation.
@@ -11,7 +10,7 @@ Steps with --apply:
   4. Create/overwrite Iceberg tables corp_intel.financial_facts, filings_index, segment_quarterly.
   5. Batch-load DynamoDB corporate_events and remove stale keys.
   6. Upload curated KB docs, sidecars and global-acl.json to the KB bucket.
-  7. Verify row counts and object counts; write artifacts/phase1/publish_report.json.
+  7. Verify row counts and object counts; write artifacts/data/publish_report.json.
 """
 from __future__ import annotations
 
@@ -45,7 +44,7 @@ CURATED_DIR = PROJECT_ROOT / "data" / "curated"
 KB_DIR = PROJECT_ROOT / "data" / "kb"
 SYNTHETIC_DIR = PROJECT_ROOT / "data" / "synthetic" / "restricted"
 MANIFESTS_DIR = PROJECT_ROOT / "data" / "manifests"
-PHASE1_ARTIFACTS = PROJECT_ROOT / "artifacts" / "phase1"
+DATA_ARTIFACTS = PROJECT_ROOT / "artifacts" / "data"
 
 TABLES = ("financial_facts", "filings_index", "segment_quarterly")
 
@@ -354,9 +353,9 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     report["completed_at"] = utc_now()
-    PHASE1_ARTIFACTS.mkdir(parents=True, exist_ok=True)
-    write_json(PHASE1_ARTIFACTS / "publish_report.json", report)
-    print("Publish complete. Report: artifacts/phase1/publish_report.json")
+    DATA_ARTIFACTS.mkdir(parents=True, exist_ok=True)
+    write_json(DATA_ARTIFACTS / "publish_report.json", report)
+    print("Publish complete. Report: artifacts/data/publish_report.json")
     return 0
 
 

@@ -29,11 +29,3 @@ arms:
       - "@context/context___context___ExecuteSql"
     prompt_file: assistant/prompts/context.md
 default_arm: context
-
-optional_stretch_arms:
-  c2_builtin_only:
-    enabled: false
-    description: "Second Agent Context with built-in ontologies only (no custom ontology)"
-  second_model:
-    enabled: false
-    description: "Run Context On with a second model on the core 12 CQs"

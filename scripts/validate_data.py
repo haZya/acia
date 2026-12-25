@@ -2,9 +2,9 @@
 """Validate the frozen snapshot, curated tables and KB documents.
 
 Runs snapshot validation invariants and writes:
-  artifacts/phase1/data_quality_report.md
-  artifacts/phase1/data_quality_report.json
-  artifacts/phase1/manifest_hash.txt
+  artifacts/data/data_quality_report.md
+  artifacts/data/data_quality_report.json
+  artifacts/data/manifest_hash.txt
   data/qa/data_quality_report.md / .json (gitignored copy)
 
 Exits non-zero on any failed invariant. No AWS calls.
@@ -34,7 +34,7 @@ from common import (
 from manifest import load_manifest
 from plan_snapshot import PLAN_PATH
 
-ARTIFACTS_DIR = PROJECT_ROOT / "artifacts" / "phase1"
+ARTIFACTS_DIR = PROJECT_ROOT / "artifacts" / "data"
 QA_DIR = PROJECT_ROOT / "data" / "qa"
 CURATED_DIR = PROJECT_ROOT / "data" / "curated"
 KB_DIR = PROJECT_ROOT / "data" / "kb"
@@ -134,7 +134,7 @@ def validate_all(
     news_manifest = {a["artifact_id"] for a in artifacts if a.get("source_system") == "NEWS"}
     checks.add("snapshot.news_plan_complete", "All allowlisted About Amazon News posts fetched", news_planned == news_manifest,
                f"planned={len(news_planned)}, fetched={len(news_manifest)}")
-    failures_path = PROJECT_ROOT / "artifacts" / "phase1" / "press_fetch_failures.json"
+    failures_path = PROJECT_ROOT / "artifacts" / "data" / "press_fetch_failures.json"
     press_failures = []
     if failures_path.exists():
         press_failures = json.loads(failures_path.read_text(encoding="utf-8")).get("failures", [])
@@ -448,7 +448,7 @@ def validate_all(
         "reviewer_signoffs": {
             "segment_quarterly_verified_by": dict(Counter(r.get("verified_by") for r in sq)),
             "corporate_events_confidence": dict(Counter(e.get("confidence") for e in events)),
-            "note": "Segment rows carry automated cross-check + agent-review labels only; human reviewer initials/date sign-off is still pending and is required before freezing the golden set for Phase 3.",
+            "note": "Segment rows carry automated cross-check labels (verified_by); record human reviewer sign-off separately in your review process.",
         },
         "samples": {
             "financial_facts": [{k: str(v) for k, v in r.items()} for r in ff[:3]],
@@ -463,7 +463,7 @@ def validate_all(
 def render_markdown(report: dict[str, Any]) -> str:
     counts = report["counts"]
     lines = [
-        "# Phase 1 Data Quality Report",
+        "# Data Quality Report",
         "",
         f"- Generated: {report['checked_at']}",
         f"- Snapshot: `{report['snapshot_id']}` (as of `{report['as_of_date']}`)",
