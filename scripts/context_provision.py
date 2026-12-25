@@ -25,6 +25,7 @@ never printed.
 
 Provisioned with boto3 because CloudFormation/CDK support for AWS Context is not
 available. API reference: https://docs.aws.amazon.com/context/latest/APIReference/Welcome.html
+IaC: https://docs.aws.amazon.com/context/latest/userguide/automation-and-infrastructure.html
 """
 from __future__ import annotations
 
