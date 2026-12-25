@@ -50,24 +50,28 @@ uv run python scripts/up.py
 uv run python scripts/teardown.py
 
 # approved mutations
-make up          # deploy PocDataStack + publish snapshot + sync KB + provision Context
+make up          # full rebuild: PocDataStack + publish + KB sync + Context + AgentCore (+ optional hosted UI)
 make publish     # publish raw/curated/KB data, Iceberg tables and DynamoDB events
 make sync-kb     # ingest both KB data sources and run Retrieve smoke checks
-make down        # tear down Context + data stack, verify clean, apply post-states
+make down        # tear down optional hosted UI + AgentCore + Context + data stack, verify clean, apply post-states
 ```
 
 `make up` (`scripts/up.py --apply`) exports stack outputs to untracked
-`artifacts/stack-outputs.json`, then runs publish, KB sync and
-`context_provision.py --apply --stage all`. On a fresh stack it deploys the base resources,
-uploads the generated `restricted/global-acl.json`, then updates the stack to create the
-Managed KB data sources (the restricted data source validates that the ACL object exists at
-creation time). Pass `--skip-context` to `scripts/up.py` to stop after the Phase 1 stack.
+`artifacts/stack-outputs.json`, then runs publish, KB sync, Context provisioning, the
+AgentCore deploy with Gateway policy provisioning, and (only when `ENABLE_HOSTED_UI=true`) the
+optional hosted UI. On a fresh stack it deploys the base resources, uploads the generated
+`restricted/global-acl.json`, then updates the stack to create the Managed KB data sources (the
+restricted data source validates that the ACL object exists at creation time). Pass
+`--skip-agentcore` for a data/Context-only rebuild, or `--skip-context` to stop before Context;
+`--with-agentcore` is kept as a legacy no-op because AgentCore now deploys by default.
 
-`make down` (`scripts/teardown.py --apply`) deletes PoC-owned Context resources first, empties
-the buckets, drops the Iceberg tables, destroys `corp-intel-poc-data`, removes the Glue
-federated catalog only if the PoC created it, restores the Glue catalog discovery and
-Transaction Search pre-states, and verifies no `corp-intel-poc-*` resources remain. Local
-snapshot, curated data, KB docs, state and artifacts stay untracked so `make up` can rebuild.
+`make down` (`scripts/teardown.py --apply`) deletes the optional hosted UI stack (if present),
+Phase 4 Gateway policies and the AgentCore stack, PoC-owned Context resources, empties the
+buckets, drops the Iceberg tables, destroys `corp-intel-poc-data`, removes the Glue federated
+catalog only if the PoC created it, restores the Glue catalog discovery and Transaction Search
+pre-states, and verifies no PoC stacks, AgentCore, hosted UI, data or Context resources remain.
+Local snapshot, curated data, KB docs, state and artifacts stay untracked so `make up` can
+rebuild.
 
 Phase reports and sanitized data-quality reports are written under untracked
 `artifacts/phase1/` (for example `data_quality_report.md`, `publish_report.json`,

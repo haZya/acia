@@ -33,6 +33,7 @@ from agentcore_state import (
 from common import (
     PROJECT_ROOT,
     make_boto3_session,
+    mark_deployment_active,
     redact_aws_text,
     resolve_aws_profile,
     utc_now,
@@ -188,6 +189,7 @@ def main(argv: list[str] | None = None) -> int:
     report["elapsed_seconds"] = round(time.time() - started, 1)
     report["ok"] = True
     write_json(PHASE3_ARTIFACTS / "agentcore_deploy_report.json", report)
+    mark_deployment_active(PROJECT_ROOT, region=args.region, agentcore=True)
     print(f"AgentCore deploy completed in {report['elapsed_seconds']}s.")
     print(f"Gateways: {sorted(state['gateways'])}; harnesses: {sorted(state['harnesses'])}")
     print(f"State: {AGENTCORE_STATE_PATH}")

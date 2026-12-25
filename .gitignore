@@ -20,6 +20,9 @@ dist/
 .vite/
 *.tsbuildinfo
 npm-debug.log*
+apps/web/coverage/
+infra/.web-api-build/
+infra/lambda/**/__pycache__/
 
 # --- CDK ---
 cdk.out/

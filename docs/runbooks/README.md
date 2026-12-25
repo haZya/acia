@@ -8,14 +8,19 @@
   harnesses, pilot/full evaluation, scoring, reports and teardown.
 - [`phase4-identity-policy.md`](phase4-identity-policy.md) - ACL-aware KB/Context settings,
   identity-enhanced ACL matrix, Gateway policy provisioning/enforcement and cleanup.
+- [`phase5-consumer-ops.md`](phase5-consumer-ops.md) - CLI and local React UI, full
+  `make up`/`make down`, optional hosted UI, refresh/rebuild commands, troubleshooting and
+  public-repo hygiene. Demo walkthrough: [`../demo.md`](../demo.md).
 
 ## Permission gate
 
 Before any paid or mutating AWS action, get explicit approval for that action in the current
 request. Scripts that mutate AWS default to a dry run and require `--apply`; the Makefile
 passes `--apply` only in the explicit `up`, `down`, `publish`, `sync-kb`, `context`,
-`context-smoke`, `eval` and `tracing-*` targets. See `AGENTS.md` for the approval and
-hygiene rules.
+`context-smoke`, `identity`, `acl-matrix`, `lf`, `lf-probe`, `policy`, `policy-verify`,
+`agentcore-*`, `eval`, `web-deploy` and `tracing-*` targets. `corp-intel ask`, `compare` and
+`corp-intel eval ... --apply` are also paid harness/evaluation calls; `corp-intel ui`/`demo`
+cost nothing until a question is submitted. See `AGENTS.md` for the approval and hygiene rules.
 
 Before a paid run: check AWS Budgets/Cost Explorer actuals (billing lag) and projected cost
 plus Context trial usage. AgentCore Evaluations/judge cost is not included in per-run

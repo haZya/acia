@@ -31,8 +31,9 @@ letters/digits/underscores; `CorpIntelAssistant` is the project name so physical
 
 ## 2. Prerequisites (approval required)
 
-- Data stack + Managed KB + Context Agent Context are deployed and synced (`make up`, which
-  provisions Context; `scripts/up.py --apply --with-agentcore` also deploys AgentCore).
+- Data stack + Managed KB + Context Agent Context are deployed and synced (`make up`, which now
+  deploys AgentCore and policies by default; pass `--skip-agentcore` to `scripts/up.py` or run
+  `make agentcore-deploy` separately if you want to control that step).
 - `agentcore` CLI >= 1.7.0 is installed locally. `scripts/agentcore_deploy.py --apply` writes
   the gitignored local `assistant/agentcore/aws-targets.json` for the current account/region
   and sets local CLI `transactionSearch=false` so tracing stays under `scripts/toggle_tracing.py`

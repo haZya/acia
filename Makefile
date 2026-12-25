@@ -13,7 +13,7 @@ PY := $(UV) run python
 PYTEST := $(UV) run pytest
 REGION ?= us-east-1
 PROFILE ?=
-ACIA_PHASE ?= 4
+ACIA_PHASE ?= 5
 STAGE ?= all
 ARMS ?= all
 CQS ?= core
@@ -32,7 +32,7 @@ ENABLE_AURORA ?= false
 ENABLE_HOSTED_UI ?= false
 export ENABLE_AURORA ENABLE_HOSTED_UI
 
-.PHONY: help test hygiene synth phase0-checks up down snapshot snapshot-plan snapshot-fetch \
+.PHONY: help test test-python test-web web-build hygiene synth phase0-checks up down snapshot snapshot-plan snapshot-fetch \
         snapshot-build publish sync-kb context context-import context-inspect context-smoke context-status \
         identity acl-matrix lf lf-probe policy policy-verify \
         agentcore-deploy agentcore-status agentcore-refresh agentcore-discover agentcore-eval \
@@ -40,7 +40,10 @@ export ENABLE_AURORA ENABLE_HOSTED_UI
 
 help:
 	@echo "ACIA PoC targets:"
-	@echo "  make test            Run local unit tests (no live AWS calls)"
+	@echo "  make test            Run local unit tests + React UI tests (no live AWS calls)"
+	@echo "  make test-python     Run Python unit tests only"
+	@echo "  make test-web        Run React UI tests only (needs apps/web/node_modules)"
+	@echo "  make web-build       Build the React UI into apps/web/dist"
 	@echo "  make hygiene         Scan git-tracked files for secrets/IDs (must pass before commits)"
 	@echo "  make synth           Synthesize the CDK app (no AWS calls)"
 	@echo "  make phase0-checks   Read-only AWS/environment checks -> artifacts/phase0/"
@@ -50,8 +53,8 @@ help:
 	@echo "  make snapshot-build  Build structured data/KB docs, validate, build draft golden set (local)"
 	@echo "  make publish         Publish snapshot to S3/S3 Tables/DynamoDB/KB bucket (requires approval)"
 	@echo "  make sync-kb         Trigger KB ingestion + smoke retrieval (requires approval)"
-	@echo "  make up              Deploy stack + publish + sync KB + provision Context (requires approval)"
-	@echo "  make down            Export-safe teardown incl. AgentCore + Context resources + tracing post-state (requires approval)"
+	@echo "  make up              Full rebuild: data stack + KB + Context + AgentCore (+ hosted UI if ENABLE_HOSTED_UI=true) (approval)"
+	@echo "  make down            Full teardown incl. hosted UI + AgentCore + Context + data + tracing post-state (approval)"
 	@echo "  make context         Provision/update AWS Context stages (STAGE=all|ontology|connections|agent-context|grounding|customization|instructions; approval)"
 	@echo "  make context-import  StartTask importOntology only (triggers grounding; approval)"
 	@echo "  make context-inspect List pending grounding proposals and write artifacts/phase2/grounding_proposals.json (read-only; approval)"
@@ -74,11 +77,19 @@ help:
 	@echo "  make tracing-on      Enable CloudWatch Transaction Search if pre-state was off (approval)"
 	@echo "  make tracing-off     Restore pre-state destination/cleanup only if PoC enabled it (approval)"
 	@echo "  make tracing-status  Show recorded pre-state and local toggle state (read-only)"
-	@echo "  make demo            Start local demo (CLI + React UI)"
-	@echo "  make web-deploy      Deploy optional hosted UI stack (ENABLE_HOSTED_UI=true; approval)"
+	@echo "  make demo            Start local demo (React UI + curated questions; CorpIntel CLI available)"
+	@echo "  make web-deploy      Deploy optional hosted UI stack (public-corpus demo; approval)"
 
-test:
+test: test-python test-web
+
+test-python:
 	$(PYTEST)
+
+test-web:
+	cd apps/web && npm test
+
+web-build:
+	cd apps/web && npm run build
 
 hygiene:
 	$(PY) scripts/check_public_hygiene.py
@@ -214,7 +225,7 @@ demo:
 	PYTHONPATH=apps/cli/src $(PY) -m corp_intel demo --region $(REGION) $(if $(PROFILE),--profile $(PROFILE),)
 
 web-deploy:
-	$(PY) scripts/deploy_web.py --region $(REGION) $(if $(PROFILE),--profile $(PROFILE),)
+	$(PY) scripts/deploy_web.py --apply --region $(REGION) $(if $(PROFILE),--profile $(PROFILE),)
 
 clean:
 	rm -rf infra/cdk.out infra/dist artifacts/tmp __pycache__ .pytest_cache
