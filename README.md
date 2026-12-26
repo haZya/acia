@@ -170,6 +170,14 @@ layer. Both read deployment state from untracked `artifacts/` and invoke the dep
 only when you explicitly run `ask` or `compare` (paid AWS calls; one fresh session per attempt).
 The UI backend runs on localhost with the operator's credentials - zero hosting cost.
 
+[![Minimal UI: Context On answer with cited sources](docs/screenshots/minimal-ui.png)](docs/screenshots/minimal-ui.png)
+
+*Minimal UI: a Context On answer with structured figures, calculation, cited sources and latency/token/tool metadata.*
+
+[![Minimal UI: side-by-side comparison of all three arms](docs/screenshots/minimal-ui-comparison.png)](docs/screenshots/minimal-ui-comparison.png)
+
+*Minimal UI: side-by-side comparison of Model only (A), Vector KB only (B) and Context On (C) for the same question.*
+
 ```sh
 apps/cli/corp-intel status                       # local state summary; no AWS calls
 apps/cli/corp-intel ask "What were FY2025 net sales?" --arm context
