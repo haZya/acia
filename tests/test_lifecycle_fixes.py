@@ -265,7 +265,11 @@ def test_context_main_dispatches_readonly_inspect_and_plumbs_poll(tmp_path: Path
     assert captured["inspect_only"] is True
 
     captured.clear()
-    rc = cp.main(["--apply", "--stage", "all", "--grounding-poll", "22"])
+    outputs_path = tmp_path / "outputs.json"
+    outputs_path.write_text("{}", encoding="utf-8")
+    rc = cp.main(
+        ["--apply", "--stage", "all", "--grounding-poll", "22", "--outputs-path", str(outputs_path)]
+    )
     assert rc == 0
     assert captured["init"]["poll_interval"] == 8.0
     assert captured["init"]["grounding_poll_interval"] == 22

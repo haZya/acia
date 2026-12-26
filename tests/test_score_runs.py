@@ -23,8 +23,31 @@ def rules():
 
 
 @pytest.fixture(scope="module")
-def index(golden):
-    return score_runs.build_source_index(golden=golden)
+def index(golden, tmp_path_factory):
+    # Deterministic KB manifest fixture so these tests do not depend on the
+    # gitignored generated data/kb/kb_docs_manifest.json from a local snapshot build.
+    kb_manifest = tmp_path_factory.mktemp("kb_manifest") / "kb_docs_manifest.json"
+    kb_manifest.write_text(
+        json.dumps(
+            {
+                "documents": [
+                    {
+                        "doc_id": "public/sec/10k/AMZN_10-K_FY2025_2026-02-06.md",
+                        "metadata": {
+                            "doc_type": "10-K",
+                            "published_date": 20260206,
+                            "source_url": "https://www.sec.gov/Archives/edgar/data/1018724/000101872426000004/amzn-20251231.htm",
+                            "accession_number": "0001018724-26-000004",
+                            "sensitivity": "public",
+                            "fiscal_year": 2025,
+                        },
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    return score_runs.build_source_index(golden=golden, kb_docs_manifest_path=kb_manifest)
 
 
 @pytest.fixture(scope="module")
