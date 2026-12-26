@@ -5,8 +5,9 @@ Dry run by default; `--apply` runs `agentcore deploy` (CloudFormation deploy of
 gateways and harnesses, paid AWS services) and writes the gitignored local
 assistant/agentcore/aws-targets.json for the current account/region.
 
-Local AgentCore CLI Transaction Search auto-enable is turned off before deploy
-so tracing stays under scripts/toggle_tracing.py control.
+Transaction Search auto-enable and CLI dependency management are disabled only for
+the deploy subprocess (global CLI config restored afterward) so tracing stays under
+scripts/toggle_tracing.py control and project-pinned CDK versions are used as-is.
 """
 from __future__ import annotations
 
@@ -17,6 +18,8 @@ import shutil
 import subprocess
 import sys
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -60,7 +63,7 @@ def _run_agentcore(
 ) -> subprocess.CompletedProcess[str]:
     exe = shutil.which("agentcore")
     if not exe:
-        raise RuntimeError("agentcore CLI not found in PATH; install @aws/agentcore (>= 1.7.0)")
+        raise RuntimeError("agentcore CLI not found in PATH for this Node version; install @aws/agentcore (>= 1.8.0)")
     if os.name == "nt" and exe.lower().endswith(".ps1"):
         # Prefer the .cmd shim when available so subprocess works without PowerShell.
         cmd_shim = exe[:-4] + ".cmd"
@@ -85,6 +88,66 @@ def _run_agentcore(
         )
 
 
+def _global_config_path() -> Path:
+    return Path.home() / ".agentcore" / "config.json"
+
+
+@contextmanager
+def _scoped_agentcore_config(updates: dict[str, Any]) -> Iterator[None]:
+    """Temporarily merge keys into the global CLI config and restore exact prior bytes on exit."""
+    path = _global_config_path()
+    original = path.read_bytes() if path.exists() else None
+    current: dict[str, Any] = {}
+    if original is not None:
+        try:
+            data = json.loads(original.decode("utf-8-sig"))
+            if isinstance(data, dict):
+                current = data
+        except ValueError:
+            current = {}
+    merged = {**current, **updates}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".json.acia-tmp")
+    try:
+        tmp.write_text(json.dumps(merged, indent=2) + "\n", encoding="utf-8")
+        tmp.replace(path)
+        yield
+    finally:
+        tmp.unlink(missing_ok=True)
+        if original is None:
+            path.unlink(missing_ok=True)
+        else:
+            path.write_bytes(original)
+
+
+def _ensure_agentcore_cdk_deps(env: dict[str, str]) -> None:
+    """Install local CDK dependencies if missing (required when dependency management is off)."""
+    cdk_dir = ASSISTANT_DIR / "agentcore" / "cdk"
+    if (cdk_dir / "node_modules").is_dir():
+        return
+    npm_exe = shutil.which("npm")
+    if not npm_exe:
+        raise RuntimeError("npm executable not found in PATH; install Node.js >= 20.12")
+    print("assistant/agentcore/cdk/node_modules missing; running npm ci...")
+    try:
+        proc = subprocess.run(
+            [npm_exe, "ci"],
+            cwd=str(cdk_dir),
+            env=env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=600,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError("npm ci in assistant/agentcore/cdk timed out after 600s") from exc
+    if proc.returncode != 0:
+        tail = "\n".join(((proc.stdout or "") + "\n" + (proc.stderr or "")).splitlines()[-30:])
+        print(redact_aws_text(tail), file=sys.stderr)
+        raise RuntimeError(f"npm ci in assistant/agentcore/cdk failed with exit code {proc.returncode}")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Deploy the ACIA AgentCore project")
     parser.add_argument("--apply", action="store_true", help="actually deploy (default: dry run)")
@@ -100,8 +163,8 @@ def main(argv: list[str] | None = None) -> int:
         print("DRY RUN: AgentCore deploy sequence (no AWS calls):")
         print("  1. resolve local inputs from artifacts/stack-outputs.json + artifacts/context-state.json")
         print(f"  2. write gitignored assistant/agentcore/aws-targets.json for the current account/region (target={args.target})")
-        print("  3. set local AgentCore CLI config transactionSearch=false (keeps tracing under toggle_tracing.py control)")
-        print(f"  4. agentcore deploy --yes --target {args.target} --region {args.region} (stack {STACK_NAME})")
+        print("  3. temporarily set transactionSearch=false and disableDependencyManagement=true for the deploy call (global config restored after)")
+        print(f"  4. agentcore deploy --yes --target {args.target} --region {args.region} (stack {stack_name})")
         print("  5. refresh artifacts/agentcore-state.json and record tracing pre/post")
         if not args.skip_policies:
             print("  6. policy_provision.py --apply (render assistant/policies/*.cedar with deployed gateway ARN; create/update policies)")
@@ -132,13 +195,9 @@ def main(argv: list[str] | None = None) -> int:
     env["ACIA_SNAPSHOT_ID"] = inputs["snapshot_id"]
     env["ACIA_AS_OF_DATE"] = inputs["as_of_date"]
 
-    # Prevent `agentcore deploy` from enabling account-wide Transaction Search on its own.
-    cfg = _run_agentcore(["config", "transactionSearch", "false"], cwd=ASSISTANT_DIR, env=env, timeout=120)
-    if cfg.returncode != 0:
-        print(redact_aws_text((cfg.stdout or "") + "\n" + (cfg.stderr or "")), file=sys.stderr)
-        raise RuntimeError("failed to disable AgentCore CLI transactionSearch auto-enable locally")
-    print("Local AgentCore CLI transactionSearch auto-enable disabled; use make tracing-on/off.")
-
+    # Prevent `agentcore deploy` from enabling account-wide Transaction Search or
+    # rewriting project-pinned CDK deps; restore global CLI config right after.
+    _ensure_agentcore_cdk_deps(env)
     pre_tracing = _tracing_snapshot(session)
     report: dict[str, Any] = {
         "started_at": utc_now(),
@@ -148,12 +207,13 @@ def main(argv: list[str] | None = None) -> int:
         "tracing_pre": pre_tracing,
     }
     print(f"Running agentcore deploy (stack {stack_name})...")
-    proc = _run_agentcore(
-        ["deploy", "--yes", "--target", args.target, "--region", args.region, "--json"],
-        cwd=ASSISTANT_DIR,
-        env=env,
-        timeout=args.timeout_seconds,
-    )
+    with _scoped_agentcore_config({"transactionSearch": False, "disableDependencyManagement": True}):
+        proc = _run_agentcore(
+            ["deploy", "--yes", "--target", args.target, "--region", args.region, "--json"],
+            cwd=ASSISTANT_DIR,
+            env=env,
+            timeout=args.timeout_seconds,
+        )
     tail = "\n".join((((proc.stdout or "") + "\n" + (proc.stderr or "")).splitlines())[-40:])
     report["deploy_exit_code"] = proc.returncode
     report["deploy_output_tail"] = redact_aws_text(tail)[-4000:]

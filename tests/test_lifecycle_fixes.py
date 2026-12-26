@@ -356,3 +356,75 @@ def test_get_stack_handles_missing_and_reraises_other_errors():
     assert get_stack(Cfn(), "absent") is None
     with pytest.raises(PermissionError):
         get_stack(Cfn(), "denied")
+
+
+# ---------------------------------------------------------------------------
+# agentcore_deploy scoped CLI config and dependency checks
+# ---------------------------------------------------------------------------
+def test_scoped_agentcore_config_restores_exact_bytes(monkeypatch, tmp_path: Path):
+    cfg_path = tmp_path / ".agentcore" / "config.json"
+    monkeypatch.setattr(agentcore_deploy, "_global_config_path", lambda: cfg_path)
+
+    original = b'{"installationId": "abc-123", "transactionSearch": true, "other": 7}\n'
+    cfg_path.parent.mkdir(parents=True)
+    cfg_path.write_bytes(original)
+    with agentcore_deploy._scoped_agentcore_config({"transactionSearch": False, "disableDependencyManagement": True}):
+        during = json.loads(cfg_path.read_text(encoding="utf-8"))
+        assert during == {
+            "installationId": "abc-123",
+            "transactionSearch": False,
+            "disableDependencyManagement": True,
+            "other": 7,
+        }
+    assert cfg_path.read_bytes() == original
+
+    with pytest.raises(RuntimeError):
+        with agentcore_deploy._scoped_agentcore_config({"disableDependencyManagement": True}):
+            raise RuntimeError("deploy failed")
+    assert cfg_path.read_bytes() == original
+
+
+def test_scoped_agentcore_config_removes_created_file(monkeypatch, tmp_path: Path):
+    cfg_path = tmp_path / ".agentcore" / "config.json"
+    monkeypatch.setattr(agentcore_deploy, "_global_config_path", lambda: cfg_path)
+    with agentcore_deploy._scoped_agentcore_config({"disableDependencyManagement": True}):
+        assert json.loads(cfg_path.read_text(encoding="utf-8"))["disableDependencyManagement"] is True
+    assert not cfg_path.exists()
+
+
+def test_ensure_agentcore_cdk_deps_runs_npm_ci_only_when_missing(monkeypatch, tmp_path: Path):
+    cdk_dir = tmp_path / "agentcore" / "cdk"
+    cdk_dir.mkdir(parents=True)
+    monkeypatch.setattr(agentcore_deploy, "ASSISTANT_DIR", tmp_path)
+
+    def forbidden_run(*args, **kwargs):
+        raise AssertionError("npm ci should not run when node_modules exists")
+
+    (cdk_dir / "node_modules").mkdir()
+    monkeypatch.setattr(subprocess, "run", forbidden_run)
+    agentcore_deploy._ensure_agentcore_cdk_deps({})
+
+    (cdk_dir / "node_modules").rmdir()
+    calls = []
+    monkeypatch.setattr("shutil.which", lambda name: "npm-fake")
+
+    def fake_run(cmd, **kwargs):
+        calls.append((cmd, kwargs))
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    agentcore_deploy._ensure_agentcore_cdk_deps({})
+    assert len(calls) == 1
+    assert calls[0][0] == ["npm-fake", "ci"]
+
+
+def test_agentcore_deploy_dry_run_and_target_stack_name(capsys):
+    assert agentcore_deploy.main([]) == 0
+    out = capsys.readouterr().out
+    assert "disableDependencyManagement=true" in out
+    assert "transactionSearch=false" in out
+    assert "stack AgentCore-CorpIntelAssistant-default" in out
+
+    assert agentcore_deploy.main(["--target", "staging"]) == 0
+    out = capsys.readouterr().out
+    assert "stack AgentCore-CorpIntelAssistant-staging" in out

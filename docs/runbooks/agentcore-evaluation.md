@@ -15,6 +15,13 @@ uv run python scripts/run_eval.py --dry-run --arms all --cqs core --run-id local
 cd assistant/agentcore/cdk && npm ci && npm run build && npm run cdk -- synth --quiet --output cdk.out
 ```
 
+`agentcore` CLI >=1.8.0 must be installed on `PATH` for the active Node version (npm global
+packages are per-Node version under nvm). The project pins newer CDK/TypeScript versions
+than the published CLI vends, so `agentcore_deploy.py` temporarily sets
+`disableDependencyManagement=true` and `transactionSearch=false` only around the deploy
+call and restores your global CLI config afterward (running `npm ci` in `agentcore/cdk`
+first if `node_modules` is missing).
+
 The committed AgentCore project is `assistant/agentcore/` with harness configs in
 `assistant/app/<harness>/harness.yaml` and prompts in `assistant/prompts/`. Tracked config
 uses placeholders only (`ACIAKBID00` for the Managed KB id, example-account gateway ARNs,
