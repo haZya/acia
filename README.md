@@ -1,5 +1,13 @@
 # Amazon Corporate Intelligence Assistant (ACIA)
 
+![AWS](https://img.shields.io/badge/AWS-FF9900?style=flat-square&logo=amazonwebservices&logoColor=white)
+![Amazon Bedrock](https://img.shields.io/badge/Amazon%20Bedrock-232F3E?style=flat-square)
+![AgentCore](https://img.shields.io/badge/AgentCore-0F766E?style=flat-square)
+![AWS Context](https://img.shields.io/badge/AWS%20Context-1D4ED8?style=flat-square)
+![Context Ontology](https://img.shields.io/badge/Context%20Ontology-7C3AED?style=flat-square)
+![Agentic Harness](https://img.shields.io/badge/Agentic%20Harness-0E7490?style=flat-square)
+![Context On/Off Eval](https://img.shields.io/badge/Context%20On%2FOff%20Eval-B45309?style=flat-square)
+
 A production-shaped, cost-conscious proof of concept that puts **AWS Context** between an
 analyst and a frozen, reproducible snapshot of Amazon.com, Inc. corporate data: SEC XBRL facts
 and filings, Amazon press and news items, curated segment metrics and corporate events.
