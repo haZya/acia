@@ -9,6 +9,26 @@ and filings, Amazon press and news items, curated segment metrics and corporate 
 > The managed harness/gateway path is public-only; per-user ACL enforcement is demonstrated
 > with direct identity-enhanced KB/Context sessions.
 
+## Highlights
+
+- **Context ontology and semantic layer** - a custom Turtle ontology
+  (`ontology/corporate-intelligence.ttl`) on top of AWS Context's built-in Data, Enterprise
+  and Business Process ontologies, with grounding, a data dictionary, verified SQL examples
+  and retrieval instructions (`context/`) connecting S3 Tables, DynamoDB and the Managed
+  Knowledge Base.
+- **Agentic harness and gateways** - Amazon Bedrock AgentCore Gateways expose AWS Context
+  and Managed KB retrieval as tools to three config-only harnesses (`model_only`,
+  `kb_only`, `context_on`) with explicit tool allowlists and Cedar policies
+  (`assistant/`).
+- **Context On/Off evaluation** - one 38-CQ golden set across all three arms, scored
+  deterministically and with AgentCore judge metrics, with cost and latency tracking and
+  pre-registered decision thresholds. See [Evaluation results](#evaluation-results) and
+  [`evals/reports/full/report.md`](evals/reports/full/report.md).
+- **Reproducible data foundation** - a hashed frozen snapshot, S3 Tables (Iceberg),
+  DynamoDB, Glue catalog wiring, a Bedrock Managed Knowledge Base and CDK infrastructure.
+- **Identity and ACL demonstrations** - identity-enhanced KB/Context sessions, Gateway Cedar
+  policies, an ACL matrix and an optional Lake Formation spike for S3 Tables.
+
 ## How it works
 
 - **Frozen snapshot** - SEC EDGAR XBRL and filings, Amazon press/news, curated segment and
