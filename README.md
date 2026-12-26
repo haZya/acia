@@ -53,6 +53,10 @@ and filings, Amazon press and news items, curated segment metrics and corporate 
 
 Editable `.drawio` sources plus the data-pipeline ([diagram 4](docs/diagrams/04-data-pipeline-and-publication.png)) and identity/ACL/policy ([diagram 5](docs/diagrams/05-identity-acl-and-gateway-policy.png)) deep dives are in [`docs/diagrams/`](docs/diagrams/README.md).
 
+[![AWS Context Agent Context graph](docs/screenshots/context-graph.png)](docs/screenshots/context-graph.png)
+
+*Generated Agent Context graph for the frozen snapshot (top 1,046 of 1,051 entities): documents, financial and segment metrics, ontology types and retrieval rules linked in AWS Context.*
+
 ## How it works
 
 - **Frozen snapshot** - SEC EDGAR XBRL and filings, Amazon press/news, curated segment and
