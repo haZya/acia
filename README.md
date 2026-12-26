@@ -28,6 +28,22 @@ and filings, Amazon press and news items, curated segment metrics and corporate 
   three arms. A CLI and a minimal React (Vite + TypeScript) UI (local or optional hosted) are
   the consumer surfaces.
 
+## Evaluation results
+
+Full run (`phase3-full`: 38 CQs x 3 arms, 114 runs; all-attempts view, sanitized aggregates only).
+Cost figures are estimates from `config/pricing.yaml`. See
+[`evals/reports/full/report.md`](evals/reports/full/report.md) for the full scorecard and
+[`docs/runbooks/agentcore-evaluation.md`](docs/runbooks/agentcore-evaluation.md) for scoring
+details; regenerate charts with `make charts RUN_ID=full`.
+
+![Headline metrics by arm](evals/reports/full/charts/headline_metrics.svg)
+
+![Correctness (GT) by category and arm](evals/reports/full/charts/category_correctness.svg)
+
+![Accuracy vs. estimated cost per CQ](evals/reports/full/charts/cost_accuracy.svg)
+
+![Latency and tool use by arm](evals/reports/full/charts/latency_and_tool_calls.svg)
+
 ## Repository layout
 
 | Path | Purpose |
