@@ -30,7 +30,7 @@ export ENABLE_AURORA ENABLE_HOSTED_UI
         snapshot-build publish sync-kb context context-import context-inspect context-smoke context-status \
         identity acl-matrix lf lf-probe policy policy-verify \
         agentcore-deploy agentcore-status agentcore-refresh agentcore-discover agentcore-eval \
-        eval score report tracing-on tracing-off tracing-status demo web-deploy clean
+        eval score report charts tracing-on tracing-off tracing-status demo web-deploy clean
 
 help:
 	@echo "ACIA PoC targets:"
@@ -68,6 +68,7 @@ help:
 	@echo "  make agentcore-eval  Run AgentCore Evaluations on a scored run (RUN_ID=...; approval)"
 	@echo "  make score           Deterministic scoring for a run (RUN_ID=...; local)"
 	@echo "  make report          Generate sanitized evaluation report (RUN_ID=...; local)"
+	@echo "  make charts          Render evaluation charts (SVG/PNG) into evals/reports/<run_id>/charts (RUN_ID=...; local)"
 	@echo "  make tracing-on      Enable CloudWatch Transaction Search if pre-state was off (approval)"
 	@echo "  make tracing-off     Restore pre-state destination/cleanup only if PoC enabled it (approval)"
 	@echo "  make tracing-status  Show recorded pre-state and local toggle state (read-only)"
@@ -203,6 +204,9 @@ score:
 
 report:
 	$(PY) scripts/report.py $(if $(RUN_ID),--run-id $(RUN_ID),)
+
+charts:
+	$(PY) scripts/chart_eval.py $(if $(RUN_ID),--run-id $(RUN_ID),)
 
 # --- CloudWatch Transaction Search -----------------------------------------
 tracing-on:

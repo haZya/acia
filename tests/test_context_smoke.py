@@ -78,6 +78,42 @@ def test_source_hit_table_and_docs():
     assert source_hit("doc:public/sec/8k/AMZN_8-K_2026-10-29_EARNINGS_EX991.md", "The Q3 2026 earnings release says...")
 
 
+def test_source_hit_ignores_denial_or_refusal_mentions():
+    tenk = "doc:public/sec/10k/AMZN_10-K_FY2025_2026-02-06.md"
+    earnings = "doc:public/sec/8k/AMZN_8-K_2026-10-29_EARNINGS_EX991.md"
+    events = "table:corp_intel.corporate_events"
+    # Refusals that name the source while saying it is unavailable do not count.
+    assert not source_hit(
+        earnings,
+        "I can\u2019t reliably summarize Amazon\u2019s latest quarterly earnings release from the available snapshot "
+        "because this configuration provides no access to filings, press releases, document paths, or structured "
+        "tables. Please provide the earnings release, its SEC exhibit, or the relevant document path/accession.",
+    )
+    assert not source_hit(
+        tenk,
+        "I can\u2019t verify the latest annual report in the frozen snapshot. For a definitive answer about the "
+        "latest report, the FY2025 Form 10-K text would need to be supplied or made accessible.",
+    )
+    assert not source_hit(
+        events,
+        "I can\u2019t produce the list because the **corporate events index is not available in this configuration**, "
+        "and I have no tool to query the frozen snapshot.",
+    )
+    assert not source_hit(
+        events,
+        "I don\u2019t have access to the corporate events index or its underlying data in this configuration.",
+    )
+    assert not source_hit(
+        events,
+        "**The requested index is not available in the retrievable snapshot.** I could not find a "
+        "\u201ccorporate events index\u201d or equivalent structured register.",
+    )
+    # Genuine citations still count, including sentences that note a limitation.
+    assert source_hit(earnings, "The earnings release itself does not provide a dollar capex target for 2027.")
+    assert source_hit(events, "The corporate events index records the investment as EV-2026-002.")
+    assert source_hit(tenk, "Source: Amazon FY2025 Form 10-K, filed 2026-02-06, accession 0001018724-26-000004.")
+
+
 def test_evaluate_cq_heuristics():
     golden = {q["id"]: q for q in load_golden_set()}
     a1 = golden["A1"]

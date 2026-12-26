@@ -79,11 +79,13 @@ Context prompt injects the current `agentContextId` at synth time.
 make eval ARMS=all CQS=core RUN_ID=pilot EVAL_LABEL=pilot
 make score RUN_ID=pilot
 make report RUN_ID=pilot
+make charts RUN_ID=pilot
 
 # AgentCore Evaluations (batch, built-ins + golden-set ground truth; approval required)
 make agentcore-eval RUN_ID=pilot ARMS=all
 uv run python scripts/score_runs.py --run-id pilot
 uv run python scripts/report.py --run-id pilot
+uv run python scripts/chart_eval.py --run-id pilot
 
 # full: 38 CQs x 3 arms = 114 runs
 make eval ARMS=all CQS=all RUN_ID=full EVAL_LABEL=full
@@ -107,6 +109,14 @@ tool/cost metrics and merges AgentCore judge scores already produced (`Builtin.C
 Forbidden-claim and leakage rules live in `evals/forbidden_claim_rules.yaml`.
 `scripts/report.py` evaluates the pre-registered decision thresholds against the run
 summary.
+
+`make charts RUN_ID=<run_id>` (or `uv run python scripts/chart_eval.py --run-id <run_id>`)
+renders charts from the sanitized `evals/reports/<run_id>/summary.json` into
+`evals/reports/<run_id>/charts/` as SVG and PNG (`--formats svg` or `--formats png` to
+limit output). It is local-only and safe to embed in README/docs: `headline_metrics`
+(overall quality by arm), `category_correctness` (category x arm correctness heatmap),
+`cost_accuracy` (estimated cost/CQ vs correctness), and `latency_and_tool_calls`
+(p50/p95 latency and average tool calls). Omit `--run-id` to use the latest scored run.
 
 ## 5. Teardown
 

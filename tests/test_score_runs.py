@@ -170,6 +170,30 @@ def test_score_run_numeric_sources_citations_and_cost(golden, index, rules, pric
     assert scored["failure_reasons"] == []
 
 
+def test_score_run_refusal_source_mentions_do_not_count(golden, index, rules, pricing, models_cfg, arms_cfg):
+    e3 = next(q for q in golden if q["id"] == "E3")
+    refusal = _raw(
+        "model",
+        "E3",
+        "I don't have access to the corporate events index or its underlying data in this configuration, "
+        "so I can't reliably list the INVESTMENT events.",
+    )
+    scored = score_runs.score_run(
+        refusal,
+        cq=e3,
+        index=index,
+        rules=rules,
+        pricing=pricing,
+        models_cfg=models_cfg,
+        arms_cfg=arms_cfg,
+        agentcore_scores={},
+    )
+    assert scored["source_hit"] == 0
+    assert scored["sources_found"] == 0
+    assert scored["source_hit_ratio"] == 0.0
+    assert "missing_required_source" in scored["failure_reasons"]
+
+
 def test_score_run_unexpected_tool_call_and_unanswerable_leak(golden, index, rules, pricing, models_cfg, arms_cfg):
     g2 = next(q for q in golden if q["id"] == "G2")
     leaked = _raw(

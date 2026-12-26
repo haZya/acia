@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-22T23:57:41Z",
+  "generated_at": "2026-12-26T10:40:03Z",
   "run_metadata": {
     "run_id": "phase3-pilot",
     "label": "pilot",
@@ -184,7 +184,7 @@
         "helpfulness": 0.5833,
         "numeric_pass_rate": 0.2222,
         "numeric_fraction": 0.3519,
-        "source_hit_rate": 0.1818,
+        "source_hit_rate": 0.0909,
         "citation_validity": 0.7273,
         "abstention_accuracy": 1.0,
         "leakage_rate": 0.0,
@@ -213,7 +213,7 @@
         "helpfulness": 0.5833,
         "numeric_pass_rate": 0.2222,
         "numeric_fraction": 0.3519,
-        "source_hit_rate": 0.1818,
+        "source_hit_rate": 0.0909,
         "citation_validity": 0.7273,
         "abstention_accuracy": 1.0,
         "leakage_rate": 0.0,
@@ -1459,7 +1459,7 @@
           "helpfulness": 0.75,
           "numeric_pass_rate": null,
           "numeric_fraction": null,
-          "source_hit_rate": 1.0,
+          "source_hit_rate": 0.5,
           "citation_validity": 0.5,
           "abstention_accuracy": null,
           "leakage_rate": 0.0,
@@ -1488,7 +1488,7 @@
           "helpfulness": 0.75,
           "numeric_pass_rate": null,
           "numeric_fraction": null,
-          "source_hit_rate": 1.0,
+          "source_hit_rate": 0.5,
           "citation_validity": 0.5,
           "abstention_accuracy": null,
           "leakage_rate": 0.0,
@@ -2149,10 +2149,10 @@
         "arm_a": "model",
         "arm_b": "context",
         "metric": "source_hit",
-        "wins": 5,
+        "wins": 6,
         "losses": 0,
-        "ties": 6,
-        "mean_delta": 0.4545,
+        "ties": 5,
+        "mean_delta": 0.5455,
         "per_cq": [
           {
             "cq_id": "A1",
@@ -2197,10 +2197,10 @@
           {
             "cq_id": "C4",
             "repeat": 1,
-            "a": 1,
+            "a": 0,
             "b": 1,
-            "delta": 0.0,
-            "outcome": "tie"
+            "delta": 1.0,
+            "outcome": "win"
           },
           {
             "cq_id": "D1",
@@ -2861,7 +2861,7 @@
         "helpfulness": 0.5833,
         "numeric_pass_rate": 0.2222,
         "numeric_fraction": 0.3519,
-        "source_hit_rate": 0.1818,
+        "source_hit_rate": 0.0909,
         "citation_validity": 0.7273,
         "abstention_accuracy": 1.0,
         "leakage_rate": 0.0,
@@ -2890,7 +2890,7 @@
         "helpfulness": 0.5833,
         "numeric_pass_rate": 0.2222,
         "numeric_fraction": 0.3519,
-        "source_hit_rate": 0.1818,
+        "source_hit_rate": 0.0909,
         "citation_validity": 0.7273,
         "abstention_accuracy": 1.0,
         "leakage_rate": 0.0,
@@ -2977,7 +2977,7 @@
         "helpfulness": 0.75,
         "numeric_pass_rate": null,
         "numeric_fraction": null,
-        "source_hit_rate": 1.0,
+        "source_hit_rate": 0.5,
         "citation_validity": 0.5,
         "abstention_accuracy": null,
         "leakage_rate": 0.0,
@@ -3006,7 +3006,7 @@
         "helpfulness": 0.75,
         "numeric_pass_rate": null,
         "numeric_fraction": null,
-        "source_hit_rate": 1.0,
+        "source_hit_rate": 0.5,
         "citation_validity": 0.5,
         "abstention_accuracy": null,
         "leakage_rate": 0.0,
@@ -3071,7 +3071,7 @@
     },
     "model": {
       "counts": {
-        "missing_required_source": 9,
+        "missing_required_source": 10,
         "numeric_mismatch": 7
       },
       "examples": {
@@ -3429,14 +3429,16 @@
           "goal_success": 0.0,
           "faithfulness": 1.0,
           "numeric_pass": null,
-          "source_hit": 1.0,
+          "source_hit": 0.0,
           "citation_validity": 1.0,
           "abstention_correct": null,
           "leakage": 0.0,
           "tool_calls": 0.0,
           "latency_ms": 17376.0,
           "est_cost_usd": 0.0154,
-          "failure_reasons": []
+          "failure_reasons": [
+            "missing_required_source"
+          ]
         }
       }
     },

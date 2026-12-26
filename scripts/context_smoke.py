@@ -253,19 +253,84 @@ def is_abstention(answer_text: str) -> bool:
     return False
 
 
-def source_hit(required_source: str, evidence_text: str) -> bool:
-    low = evidence_text.lower()
+# Phrases that mark a source mention as a denial/refusal rather than evidence that
+# the answer used the source (for example "the corporate events index is not available").
+SOURCE_DENIAL_PATTERNS = (
+    "can't",
+    "cannot",
+    "can not",
+    "couldn't",
+    "could not",
+    "don't have",
+    "do not have",
+    "doesn't have",
+    "does not have",
+    "unable to",
+    "not able to",
+    "not available",
+    "unavailable",
+    "no access",
+    "without access",
+    "no tool",
+    "no tools",
+    "not accessible",
+    "not verify",
+    "not confirm",
+    "unverified",
+    "cannot confirm",
+    "can't confirm",
+    "cannot determine",
+    "can't determine",
+    "cannot find",
+    "can't find",
+    "could not find",
+    "couldn't find",
+    "would need to be",
+    "would need access",
+    "please provide",
+    "please supply",
+    "if provided",
+    "if you provide",
+)
+SOURCE_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+|\n+")
+
+
+def _normalize_source_sentence(sentence: str) -> str:
+    text = sentence.lower().replace("\u2019", "'").replace("\u2018", "'")
+    text = text.replace("*", "").replace("`", "")
+    return re.sub(r"\s+", " ", text)
+
+
+def _source_sentence_is_denial(sentence: str) -> bool:
+    normalized = _normalize_source_sentence(sentence)
+    return any(pattern in normalized for pattern in SOURCE_DENIAL_PATTERNS)
+
+
+def _source_match_terms(required_source: str) -> tuple[str, ...]:
     if required_source.startswith("table:"):
-        name = required_source[len("table:"):].lower()
-        aliases = TABLE_ALIASES.get(name, (name.rsplit(".", 1)[-1],))
-        return any(alias.lower() in low for alias in aliases)
+        name = required_source[len("table:"):]
+        return TABLE_ALIASES.get(name, (name.rsplit(".", 1)[-1],))
     if required_source.startswith("doc:"):
         path = required_source[len("doc:"):]
-        if path.lower() in low or path.rsplit("/", 1)[-1].lower() in low:
-            return True
-        keywords = DOC_FALLBACK_KEYWORDS.get(path, ())
-        return any(k.lower() in low for k in keywords)
-    return required_source.lower() in low
+        return (path, path.rsplit("/", 1)[-1], *DOC_FALLBACK_KEYWORDS.get(path, ()))
+    return (required_source,)
+
+
+def source_hit(required_source: str, evidence_text: str) -> bool:
+    """Return True if a required source is mentioned outside a denial/refusal sentence.
+
+    This is a lexical smoke/eval heuristic, not proof of retrieval. A mention in a
+    sentence that denies access or availability (for example "the corporate events
+    index is not available" or "I cannot verify the FY2025 Form 10-K") is treated as
+    a miss so refusal text cannot earn source-hit credit.
+    """
+    sentences = [s for s in SOURCE_SENTENCE_SPLIT_RE.split(evidence_text or "") if s.strip()]
+    for term in _source_match_terms(required_source):
+        low_term = term.lower()
+        for sentence in sentences:
+            if low_term in sentence.lower() and not _source_sentence_is_denial(sentence):
+                return True
+    return False
 
 
 def evaluate_cq_heuristics(cq: dict[str, Any], answer: str, evidence_text: str) -> dict[str, Any]:
