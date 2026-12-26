@@ -47,7 +47,7 @@ and filings, Amazon press and news items, curated segment metrics and corporate 
 
 ## Quickstart
 
-Prerequisites: Python 3.12-3.13 with `uv`, Node >= 20.12, GNU make, and an AWS profile selected
+Prerequisites: Python 3.12-3.13 with `uv`, Node >= 26, GNU make, and an AWS profile selected
 out-of-band via the environment (`AWS_PROFILE`, never committed).
 
 ```sh
