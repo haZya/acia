@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
-"""Build the golden set (evals/golden_set.yaml) and ground-truth SQL.
+"""Build golden-set CQs and ground-truth SQL from curated snapshot tables.
 
-Numeric answers are computed from the curated snapshot tables (never from model
-memory). Narrative assertions are drafted with citations to frozen snapshot docs.
-Use --freeze to write the frozen v1.0 set and metadata.
+Numeric answers are computed from curated tables (never model memory). Default
+draft runs write only to untracked artifacts/ground_truth/ and leave tracked
+evals/ files untouched; --freeze explicitly updates tracked evals/ files.
 
-Outputs:
-  evals/golden_set.yaml
-  evals/golden_set_meta.yaml
-  evals/gt/*.sql                   (verified against curated Parquet with DuckDB)
-  artifacts/data/golden_set_meta.json
+Draft outputs (artifacts/ground_truth/ by default):
+  golden_set.yaml, golden_set_meta.yaml, gt/*.sql (DuckDB-verified)
+Tracked outputs with --freeze (evals/):
+  golden_set.yaml, golden_set_meta.yaml, gt/*.sql
 """
 from __future__ import annotations
 
@@ -24,7 +23,7 @@ from typing import Any
 import pyarrow.parquet as pq
 import yaml
 
-from common import PROJECT_ROOT, kb_doc_id_for_press, sha256_file, utc_now, write_json, write_text
+from common import PROJECT_ROOT, sha256_file, utc_now, write_text
 from manifest import load_manifest
 
 getcontext().prec = 28
@@ -183,12 +182,10 @@ def build() -> tuple[list[dict[str, Any]], dict[str, str], dict[str, Any]]:
     aws_share_24 = q2(dec(fy24seg["AWS"]["revenue_usd"]) / dec(ns24) * D(100))
     aws_share_change = q2(aws_share_25 - aws_share_24)
     seg_delta = {s: fy25seg[s]["revenue_usd"] - fy24seg[s]["revenue_usd"] for s in ("North America", "International", "AWS")}
-    largest_delta_seg = max(seg_delta, key=seg_delta.get)
     q3_seg_rev_sum = sum(q3_26seg[s]["revenue_usd"] for s in ("North America", "International", "AWS"))
     q3_seg_oi_sum = sum(q3_26seg[s]["operating_income_usd"] for s in ("North America", "International", "AWS"))
     q3_cons_oi = facts.quarter("OperatingIncomeLoss", date(2026, 7, 1), date(2026, 9, 30))["value"]
     margin_change = {s: pp(q3_26seg[s]["operating_margin_pct"], q4_25seg[s]["operating_margin_pct"]) for s in ("North America", "International", "AWS")}
-    best_margin_seg = max(margin_change, key=margin_change.get)
     capex_q4_25, _, _ = facts.derive_q4("PaymentsToAcquireProductiveAssets", 2025)
     capex_q1_26 = facts.quarter("PaymentsToAcquireProductiveAssets", date(2026, 1, 1), date(2026, 3, 31))["value"]
     capex_q2_26 = facts.quarter("PaymentsToAcquireProductiveAssets", date(2026, 4, 1), date(2026, 6, 30))["value"]
@@ -228,7 +225,6 @@ def build() -> tuple[list[dict[str, Any]], dict[str, str], dict[str, Any]]:
         rows = [r for r in ff if r["concept"] == c]
         legacy_stats[c] = {"count": len(rows), "min": min(r["end_date"] for r in rows).isoformat(), "max": max(r["end_date"] for r in rows).isoformat()}
     current_facts = [r for r in ff if r["concept"] == "RevenueFromContractWithCustomerExcludingAssessedTax"]
-    overlap_years_all = sorted({r["end_date"].year for r in ff if r["concept"] == "RevenueFromContractWithCustomerExcludingAssessedTax"} & {r["end_date"].year for r in ff if r["concept"] == "SalesRevenueNet"})
 
     # helper for doc ids
     def doc_for_slug(slug: str) -> str:
@@ -1444,7 +1440,6 @@ SELECT 'FY2025', value FROM corp_intel.financial_facts
  WHERE concept = 'RevenueFromContractWithCustomerExcludingAssessedTax' AND unit = 'USD' AND form = '10-K' AND fiscal_period = 'FY'
    AND is_latest_for_period = TRUE AND start_date = DATE '2025-01-01' AND end_date = DATE '2025-12-31';
 """
-    sql["D2_note"] = "-- See D2.sql; narrative expectations are in the Q3 2026 Form 8-K Ex. 99.1 earnings release.\n"
 
     # verify sql with DuckDB
     import duckdb
@@ -1457,51 +1452,38 @@ SELECT 'FY2025', value FROM corp_intel.financial_facts
     con.execute(f"CREATE VIEW corp_intel.corporate_events AS SELECT * FROM read_json_auto('{(CURATED / 'corporate_events.json').as_posix()}')")
     sql_results: dict[str, Any] = {}
     for cid, statement in sql.items():
-        if cid.endswith("_note"):
-            continue
         try:
             cur = con.execute(statement)
-            cols = [d[0] for d in cur.description] if cur.description else []
-            raw_rows = cur.fetchall() if cols else []
-            def _jsonable(v: Any) -> Any:
-                if isinstance(v, Decimal):
-                    return float(v)
-                if isinstance(v, (date,)):
-                    return v.isoformat()
-                return v
-            rows = [dict(zip(cols, (_jsonable(v) for v in r))) for r in raw_rows] if cols else []
-            sql_results[cid] = {"ok": True, "columns": cols, "rows": rows[:8], "row_count": len(rows)}
+            sql_results[cid] = {"ok": True, "row_count": len(cur.fetchall())}
         except Exception as exc:  # noqa: BLE001
             raise RuntimeError(f"SQL verification failed for {cid}: {exc}\n{statement}") from exc
     con.close()
 
-    return cqs, sql, {
-        "sql_results": sql_results,
-        "series": {str(k): {"value": str(v["value"]), "concept": v["concept"]} for k, v in series.items()},
-        "computed": {
-            "ns25": str(ns25), "ns24": str(ns24), "oi25": str(oi25), "oi24": str(oi24), "ni25": str(ni25), "ni24": str(ni24),
-            "eps25": str(eps25), "eps_q3_26": str(eps_q3_26), "cagr_pct": str(cagr), "first_year": first_year, "last_year": last_year,
-            "overlap_years_all": overlap_years_all, "top_event": top_event["event_id"], "events_2025_2026": len(ev_2526),
-        },
-    }
+    return cqs, sql, {"sql_results": sql_results}
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Build golden set + ground truth SQL")
-    parser.add_argument("--out", default=str(EVALS / "golden_set.yaml"))
-    parser.add_argument("--freeze", action="store_true", help="write frozen v1.0 header/status (no question or ground-truth edits)")
+    parser.add_argument("--out", default=None, help="explicit output path for golden_set YAML")
+    parser.add_argument("--out-dir", default=None, help="output directory for meta YAML and gt/*.sql")
+    parser.add_argument(
+        "--freeze",
+        action="store_true",
+        help="explicitly write tracked frozen v1.0 files under evals/ (default writes draft to untracked artifacts/ground_truth/)",
+    )
     args = parser.parse_args(argv)
 
     cqs, sql, meta_extra = build()
     assert len(cqs) == 38, f"expected 38 CQs, got {len(cqs)}"
-    EVALS.mkdir(parents=True, exist_ok=True)
-    GT_DIR.mkdir(parents=True, exist_ok=True)
+    if args.freeze:
+        out_dir = Path(args.out_dir) if args.out_dir else EVALS
+    else:
+        out_dir = Path(args.out_dir) if args.out_dir else PROJECT_ROOT / "artifacts" / "ground_truth"
+    sql_dir = out_dir / "gt"
     for cid, statement in sql.items():
-        if cid.endswith("_note"):
-            continue
-        write_text(GT_DIR / f"{cid}.sql", statement)
+        write_text(sql_dir / f"{cid}.sql", statement)
 
-    golden_path = Path(args.out)
+    golden_path = Path(args.out) if args.out else out_dir / "golden_set.yaml"
     if args.freeze:
         header = (
             "# ACIA golden set - FROZEN v1.0.\n"
@@ -1526,13 +1508,13 @@ def main(argv: list[str] | None = None) -> int:
         "generated_at": utc_now(),
         "frozen_at": utc_now() if args.freeze else None,
         "snapshot_id": "2026-12-19",
-        "as_of": "2026-12-19",
+        "as_of_date": "2026-12-19",
         "snapshot_manifest_hash": manifest.get("manifest_hash"),
         "entry_count": len(cqs),
         "core_count": sum(1 for c in cqs if c["core"]),
         "category_counts": dict(sorted(Counter(c["category"] for c in cqs).items())),
         "golden_set_sha256": sha256_file(golden_path),
-        "sql_files": sorted(p.name for p in GT_DIR.glob("*.sql")),
+        "sql_files": sorted(p.name for p in sql_dir.glob("*.sql")),
         "sql_verification": {k: {"ok": v["ok"], "row_count": v["row_count"]} for k, v in meta_extra["sql_results"].items()},
         "notes": [
             (
@@ -1549,13 +1531,13 @@ def main(argv: list[str] | None = None) -> int:
     }
     if meta["frozen_at"] is None:
         meta.pop("frozen_at")
-    write_text(EVALS / "golden_set_meta.yaml", yaml.safe_dump(meta, sort_keys=False, allow_unicode=True, width=120))
-    write_json(ARTIFACTS / "golden_set_meta.json", meta)
-    write_json(ARTIFACTS / "ground_truth_computation.json", meta_extra)
+    write_text(out_dir / "golden_set_meta.yaml", yaml.safe_dump(meta, sort_keys=False, allow_unicode=True, width=120))
 
     print(f"Golden set entries: {len(cqs)} (core {meta['core_count']}); categories={meta['category_counts']}")
     print(f"SQL files written and verified with DuckDB: {len(meta['sql_files'])}")
     print(f"Wrote {golden_path} (sha256 {meta['golden_set_sha256'][:16]}...)")
+    if not args.freeze:
+        print(f"Draft written to untracked {out_dir}; tracked evals/ files left unchanged (use --freeze to update them).")
     return 0
 
 

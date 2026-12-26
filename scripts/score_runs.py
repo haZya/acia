@@ -30,7 +30,7 @@ from urllib.parse import unquote, urlsplit
 
 import yaml
 
-from common import PROJECT_ROOT, load_config, redact_aws_text, utc_now, write_json, write_text
+from common import PROJECT_ROOT, redact_aws_text, utc_now, write_json, write_text
 from context_smoke import (
     DOC_FALLBACK_KEYWORDS,
     TABLE_ALIASES,

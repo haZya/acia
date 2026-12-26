@@ -26,8 +26,8 @@ from typing import Any
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from common import PROJECT_ROOT, canonical_json, load_config, load_yaml, write_json, write_text
-from manifest import finalize_manifest, load_manifest
+from common import PROJECT_ROOT, canonical_json, load_config, write_json, write_text
+from manifest import load_manifest
 
 RAW_SEC = PROJECT_ROOT / "data" / "raw" / "sec"
 SEED_DIR = PROJECT_ROOT / "data" / "seed"
@@ -637,8 +637,9 @@ def main(argv: list[str] | None = None) -> int:
     if reconciliation["errors"]:
         raise SystemExit("segment reconciliation errors:\n  " + "\n  ".join(reconciliation["errors"]))
 
-    manifest = load_manifest(snapshot_id) or {}
-    manifest = finalize_manifest(manifest, write_committed_copy=True)
+    manifest = load_manifest(snapshot_id)
+    if not manifest:
+        raise SystemExit(f"missing snapshot manifest for {snapshot_id}; run fetch_sec.py and fetch_press.py first")
     manifest_urls = {a["url"] for a in manifest.get("artifacts", []) if a.get("url")}
     seed_events = json.loads((seed_dir / "corporate_events.json").read_text(encoding="utf-8"))
     events = build_corporate_events(

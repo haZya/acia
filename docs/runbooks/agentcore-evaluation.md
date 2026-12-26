@@ -93,9 +93,10 @@ AgentCore batch evaluations read harness runtime CloudWatch logs, use one job pe
 `/acia/eval-<run_id>` (created/tagged by the eval script; deleted by teardown).
 
 `scripts/score_runs.py` computes deterministic numeric/citation/source/abstention/leakage/
-tool/cost metrics and merges AgentCore judge scores (`Builtin.Correctness`,
+tool/cost metrics and merges AgentCore judge scores already produced (`Builtin.Correctness`,
 `Builtin.GoalSuccessRate`, `Builtin.Faithfulness`, `Builtin.Helpfulness`; optional
-`ToolSelectionAccuracy`/`ToolParameterAccuracy` via `--include-tool-evaluators`).
+`ToolSelectionAccuracy`/`ToolParameterAccuracy` are requested at job creation via
+`scripts/run_agentcore_eval.py --include-tool-evaluators`, not by `score_runs.py`).
 Forbidden-claim and leakage rules live in `evals/forbidden_claim_rules.yaml`.
 `scripts/report.py` evaluates the pre-registered decision thresholds against the run
 summary.

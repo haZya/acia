@@ -5,7 +5,6 @@ Runs snapshot validation invariants and writes:
   artifacts/data/data_quality_report.md
   artifacts/data/data_quality_report.json
   artifacts/data/manifest_hash.txt
-  data/qa/data_quality_report.md / .json (gitignored copy)
 
 Exits non-zero on any failed invariant. No AWS calls.
 """
@@ -13,8 +12,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from collections import Counter, defaultdict
-from datetime import date, datetime, timezone
+from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 from typing import Any
@@ -35,7 +35,6 @@ from manifest import load_manifest
 from plan_snapshot import PLAN_PATH
 
 ARTIFACTS_DIR = PROJECT_ROOT / "artifacts" / "data"
-QA_DIR = PROJECT_ROOT / "data" / "qa"
 CURATED_DIR = PROJECT_ROOT / "data" / "curated"
 KB_DIR = PROJECT_ROOT / "data" / "kb"
 
@@ -76,12 +75,6 @@ def _parse_date(value: Any) -> date:
     return date.fromisoformat(str(value)[:10])
 
 
-def _to_float(v: Any) -> float | None:
-    if v is None:
-        return None
-    return float(v)
-
-
 def validate_all(
     *,
     cfg: dict[str, Any],
@@ -109,7 +102,7 @@ def validate_all(
                f"snapshot_id={manifest.get('snapshot_id')}, as_of={manifest.get('as_of_date')}")
     checks.add("snapshot.manifest_hash_present", "Manifest hash recorded", bool(manifest_hash), str(manifest_hash or ""))
     required_fields = ("artifact_id", "source_system", "retrieved_at", "sha256", "bytes", "local_path", "scope_tags")
-    missing_fields = [a.get("artifact_id") for a in artifacts if any(k not in a or a.get(k) in (None, "") for k in required_fields if k not in ("url",))]
+    missing_fields = [a.get("artifact_id") for a in artifacts if any(k not in a or a.get(k) in (None, "") for k in required_fields)]
     checks.add("snapshot.manifest_required_fields", "Every manifest artifact has required provenance fields", not missing_fields,
                f"missing={missing_fields[:5]}")
     hash_mismatches = []
@@ -140,7 +133,7 @@ def validate_all(
         press_failures = json.loads(failures_path.read_text(encoding="utf-8")).get("failures", [])
     checks.add("snapshot.press_no_failures", "No silent press/news fetch failures", not press_failures, f"failures={len(press_failures)}")
     checks.add("snapshot.no_real_emails_in_manifest", "Manifest contains no real email addresses",
-               all(is_example_email(m) for m in __import__("re").findall(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", json.dumps(manifest))),
+               all(is_example_email(m) for m in re.findall(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", json.dumps(manifest))),
                "emails checked (examples allowed only)")
 
     # ------------------------------------------------------------------
@@ -153,7 +146,6 @@ def validate_all(
     keys = [r["fact_key"] for r in ff]
     checks.add("financial_facts.fact_key_unique", "fact_key is unique", len(keys) == len(set(keys)),
                f"rows={len(keys)}, unique={len(set(keys))}")
-    allowed_units = set(cfg.get("concepts", {}).get("allowed_units", [])) if isinstance(cfg.get("concepts"), dict) else set()
     checks.add("financial_facts.units_allowed", "All units are allowed (USD, USD/shares, shares)",
                {r["unit"] for r in ff} <= {"USD", "USD/shares", "shares"},
                f"units={dict(Counter(r['unit'] for r in ff))}")
@@ -412,7 +404,7 @@ def validate_all(
         if not p.exists():
             continue
         txt = p.read_text(encoding="utf-8", errors="replace")
-        for email in __import__("re").findall(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", txt):
+        for email in re.findall(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", txt):
             if not is_example_email(email):
                 # Press releases can legitimately include public media contact emails; record as warning only.
                 real_email_hits.append((d["doc_id"], email.split("@")[1]))
@@ -594,10 +586,6 @@ def main(argv: list[str] | None = None) -> int:
     write_text(out_dir / "data_quality_report.md", md)
     write_json(out_dir / "data_quality_report.json", report)
     write_text(out_dir / "manifest_hash.txt", f"{report['manifest_hash']}\n")
-    qa_dir = QA_DIR
-    qa_dir.mkdir(parents=True, exist_ok=True)
-    write_text(qa_dir / "data_quality_report.md", md)
-    write_json(qa_dir / "data_quality_report.json", report)
 
     print(f"Data quality: {report['status']} ({sum(1 for c in report['checks'] if c['passed'])}/{len(report['checks'])} checks)")
     for c in report["failed_checks"]:

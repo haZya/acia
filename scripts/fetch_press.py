@@ -167,7 +167,6 @@ def fetch_all(
 ) -> tuple[int, list[dict[str, Any]]]:
     manifest = load_or_new_manifest(cfg)
     failures: list[dict[str, Any]] = []
-    snapshot_id = str(cfg["snapshot_id"])
 
     items: list[dict[str, Any]] = []
     if only in ("all", "press"):
@@ -208,7 +207,6 @@ def fetch_all(
             playwright_ctx = None
             page = None
 
-    fetched = 0
     try:
         for idx, item in enumerate(items):
             url = item["url"]
@@ -217,7 +215,6 @@ def fetch_all(
             base_dir = RAW_PRESS_DIR if src == "PRESS" else RAW_NEWS_DIR
             html_path = base_dir / "html" / f"{slug}.html"
             md_path = base_dir / "markdown" / f"{slug}.md"
-            artifact_id = item["artifact_id"]
 
             # Skip only when both files exist and --force is not set.
             if html_path.exists() and md_path.exists() and not force:
@@ -228,7 +225,6 @@ def fetch_all(
                     local_html=html_path, local_md=md_path, meta=meta, render_mode="cached",
                 )
                 upsert_artifact(manifest, entry)
-                fetched += 1
                 print(f"[cached] {src} {slug}")
                 continue
 
@@ -253,7 +249,6 @@ def fetch_all(
                     local_html=html_path, local_md=md_path, meta=meta, render_mode=mode,
                 )
                 upsert_artifact(manifest, entry)
-                fetched += 1
                 print(f"[ok] {src} {slug} ({len(raw_bytes)} bytes, {len(meta['markdown'])} chars, {mode})")
             except Exception as exc:  # noqa: BLE001
                 failures.append({"url": url, "source_system": src, "error": f"{type(exc).__name__}: {str(exc)[:200]}"})
@@ -273,10 +268,7 @@ def fetch_all(
             except Exception:  # noqa: BLE001
                 pass
 
-    if failures:
-        write_json(FAILURES_PATH, {"checked_at": utc_now(), "failures": failures})
-    else:
-        write_json(FAILURES_PATH, {"checked_at": utc_now(), "failures": []})
+    write_json(FAILURES_PATH, {"checked_at": utc_now(), "failures": failures})
     prune_to_plan(manifest, plan)
     finalize_manifest(manifest, write_committed_copy=False)
     return (1 if failures else 0), failures

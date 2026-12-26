@@ -18,12 +18,13 @@
 Before any paid or mutating AWS action, get explicit approval for that action in the current
 request. Scripts that mutate AWS default to a dry run and require `--apply`; the Makefile
 passes `--apply` only in the explicit mutating/spending targets (`up`, `down`, `publish`,
-`sync-kb`, `context`, `context-smoke`, `identity`, `acl-matrix`, `lf`, `lf-probe`, `policy`,
-`policy-verify`, `agentcore-*` except `agentcore-status`/`agentcore-refresh`, `eval`,
-`web-deploy` and `tracing-*`). `corp-intel ask`, `compare` and `corp-intel eval ... --apply`
-are also paid harness/evaluation calls; `corp-intel ui`/`demo` cost nothing until a question
-is submitted. `make preflight` and `make agentcore-refresh` are read-only AWS calls. See
-`AGENTS.md` for approval and hygiene rules.
+`sync-kb`, `context`, `context-import`, `context-smoke`, `identity`, `acl-matrix`, `lf`,
+`lf-probe`, `policy`, `policy-verify`, `agentcore-*` except
+`agentcore-status`/`agentcore-refresh`, `eval`, `web-deploy`, `tracing-on` and `tracing-off`).
+`corp-intel ask`, `compare` and `corp-intel eval ... --apply` are also paid harness/evaluation
+calls; `corp-intel ui`/`demo` cost nothing until a question is submitted. `make preflight`,
+`make context-inspect` and `make agentcore-refresh` are read-only AWS calls. See `AGENTS.md`
+for approval and hygiene rules.
 
 Before a paid run: check AWS Budgets/Cost Explorer actuals (billing lag) and projected cost
 plus Context trial usage. AgentCore Evaluations/judge cost is not included in per-run

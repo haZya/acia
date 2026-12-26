@@ -14,10 +14,11 @@ from __future__ import annotations
 import argparse
 import json
 import re
-import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
+
+from common import list_all as _paginate
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_REGION = "us-east-1"
@@ -54,21 +55,6 @@ def run_check(fn: Callable[[], Any]) -> dict[str, Any]:
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def _paginate(fn, key: str, **kwargs) -> list[Any]:
-    items: list[Any] = []
-    token = None
-    while True:
-        call_kwargs = dict(kwargs)
-        if token:
-            call_kwargs["nextToken"] = token
-        resp = fn(**call_kwargs)
-        items.extend(resp.get(key, []) or [])
-        token = resp.get("nextToken")
-        if not token:
-            break
-    return items
 
 
 def principal_kind_from_arn(arn: str) -> str:
@@ -307,15 +293,16 @@ def collect(session, include_cost_explorer: bool = False) -> tuple[dict[str, Any
     }
     if include_cost_explorer:
         checks["cost_explorer_mtd"] = run_check(ce_mtd)
-    report["checks"] = checks
+    report = {"checked_at": _now_iso(), "region": session.region_name, "checks": checks}
+    tracing_value = checks["tracing"].get("value") or {}
     tracing_pre_state = {
         "source": "preflight_checks",
         "checked_at": _now_iso(),
         "region": session.region_name,
         "command": "aws xray get-trace-segment-destination",
-        "destination": checks["tracing"].get("value", {}).get("destination"),
-        "status": checks["tracing"].get("value", {}).get("status"),
-        "logs_resource_policies": checks["tracing"].get("value", {}).get("logs_resource_policy_names", []),
+        "destination": tracing_value.get("destination"),
+        "status": tracing_value.get("status"),
+        "logs_resource_policies": tracing_value.get("logs_resource_policy_names", []),
         "note": "Recorded read-only before any PoC changes. Destination XRay means Transaction Search was off.",
     }
     return report, tracing_pre_state
@@ -345,10 +332,22 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--include-cost-explorer", action="store_true", help="also call ce:GetCostAndUsage (may incur a small per-request charge)")
     args = parser.parse_args(argv)
 
-    import boto3
+    from common import make_boto3_session
 
-    session = boto3.Session(profile_name=args.profile, region_name=args.region)
+    session = make_boto3_session(args.region, args.profile)
     report, pre_state = collect(session, include_cost_explorer=args.include_cost_explorer)
+    glue_mode = ((report["checks"].get("glue_catalog_discovery") or {}).get("value") or {}).get("Mode")
+    glue_pre = {
+        "source": "preflight_checks",
+        "checked_at": _now_iso(),
+        "mode": glue_mode,
+        "note": "Recorded read-only before any PoC changes.",
+    }
+    _assert_scrubbed(report)
+    _assert_scrubbed(pre_state)
+    if glue_mode in ("OPTED_IN", "OPTED_OUT"):
+        _assert_scrubbed(glue_pre)
+
     outdir = Path(args.output_dir)
     outdir.mkdir(parents=True, exist_ok=True)
     pre_path = outdir / "tracing-pre-state.json"
@@ -357,10 +356,16 @@ def main(argv: list[str] | None = None) -> int:
         pre_note = f"recorded new pre-state at {pre_path}"
     else:
         current_path = outdir / "tracing-current.json"
-        _assert_scrubbed(pre_state)
         current_path.write_text(json.dumps(pre_state, indent=2) + "\n", encoding="utf-8")
         pre_note = f"kept original pre-state at {pre_path}; wrote current state to {current_path}"
-    _assert_scrubbed(report)
+
+    if glue_mode in ("OPTED_IN", "OPTED_OUT"):
+        glue_pre_path = outdir.parent / "context" / "glue-discovery-pre-state.json"
+        if not glue_pre_path.exists():
+            glue_pre_path.parent.mkdir(parents=True, exist_ok=True)
+            glue_pre_path.write_text(json.dumps(glue_pre, indent=2) + "\n", encoding="utf-8")
+            pre_note += f"; recorded glue discovery pre-state at {glue_pre_path}"
+
     report_path = outdir / "readonly-checks.json"
     report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(f"wrote {report_path}; {pre_note}")

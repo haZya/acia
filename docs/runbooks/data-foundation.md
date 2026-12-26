@@ -36,9 +36,12 @@ make snapshot-plan     # write data/plan/snapshot_plan.json; review before fetch
 make snapshot          # fetch SEC + press/news, build curated data/KB docs, validate, build golden set
 ```
 
-`make snapshot` produces the frozen snapshot (`2026-12-19`), the sanitized committed manifest
-`data/manifests/snapshot_2026-12-19.json`, `evals/golden_set.yaml` and `evals/gt/*.sql`.
-Table semantics and known caveats live in `context/data_dictionary.md`.
+`make snapshot` fetches and validates local snapshot data for the frozen snapshot
+(`2026-12-19`) and writes a DRAFT golden set plus verified SQL to untracked
+`artifacts/ground_truth/`. It does not overwrite tracked `evals/` or
+`data/manifests/` files; updating the tracked frozen golden set requires an explicit
+`python scripts/build_ground_truth.py --freeze`. Table semantics and known caveats live
+in `context/data_dictionary.md`.
 
 ## 3. Deploy and operate (explicit approval required)
 

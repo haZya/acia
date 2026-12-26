@@ -24,7 +24,9 @@ from agentcore_state import (
     AGENTCORE_STATE_PATH,
     ASSISTANT_DIR,
     AGENTCORE_ARTIFACTS,
+    PROJECT_NAME,
     STACK_NAME,
+    TARGET_NAME,
     ensure_agentcore_target_file,
     fetch_agentcore_state,
     resolve_acia_inputs,
@@ -53,7 +55,9 @@ def _tracing_snapshot(session) -> dict[str, Any]:
     }
 
 
-def _run_agentcore(args: list[str], *, cwd: Path, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+def _run_agentcore(
+    args: list[str], *, cwd: Path, env: dict[str, str], timeout: float | None = None
+) -> subprocess.CompletedProcess[str]:
     exe = shutil.which("agentcore")
     if not exe:
         raise RuntimeError("agentcore CLI not found in PATH; install @aws/agentcore (>= 1.7.0)")
@@ -62,15 +66,23 @@ def _run_agentcore(args: list[str], *, cwd: Path, env: dict[str, str]) -> subpro
         cmd_shim = exe[:-4] + ".cmd"
         if Path(cmd_shim).exists():
             exe = cmd_shim
-    return subprocess.run(
-        [exe, *args],
-        cwd=str(cwd),
-        env=env,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-    )
+    cmd = [exe, *args]
+    try:
+        return subprocess.run(
+            cmd,
+            cwd=str(cwd),
+            env=env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired as exc:
+        return subprocess.CompletedProcess(
+            cmd, returncode=124, stdout=exc.stdout or "",
+            stderr=f"agentcore command timed out after {timeout}s\n{exc.stderr or ''}",
+        )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -83,9 +95,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--skip-policies", action="store_true", help="do not provision Gateway policy engine policies after deploy")
     args = parser.parse_args(argv)
 
+    stack_name = f"AgentCore-{PROJECT_NAME}-{args.target}" if args.target != TARGET_NAME else STACK_NAME
     if not args.apply:
         print("DRY RUN: AgentCore deploy sequence (no AWS calls):")
-        print(f"  1. resolve local inputs from artifacts/stack-outputs.json + artifacts/context-state.json")
+        print("  1. resolve local inputs from artifacts/stack-outputs.json + artifacts/context-state.json")
         print(f"  2. write gitignored assistant/agentcore/aws-targets.json for the current account/region (target={args.target})")
         print("  3. set local AgentCore CLI config transactionSearch=false (keeps tracing under toggle_tracing.py control)")
         print(f"  4. agentcore deploy --yes --target {args.target} --region {args.region} (stack {STACK_NAME})")
@@ -120,7 +133,7 @@ def main(argv: list[str] | None = None) -> int:
     env["ACIA_AS_OF_DATE"] = inputs["as_of_date"]
 
     # Prevent `agentcore deploy` from enabling account-wide Transaction Search on its own.
-    cfg = _run_agentcore(["config", "transactionSearch", "false"], cwd=ASSISTANT_DIR, env=env)
+    cfg = _run_agentcore(["config", "transactionSearch", "false"], cwd=ASSISTANT_DIR, env=env, timeout=120)
     if cfg.returncode != 0:
         print(redact_aws_text((cfg.stdout or "") + "\n" + (cfg.stderr or "")), file=sys.stderr)
         raise RuntimeError("failed to disable AgentCore CLI transactionSearch auto-enable locally")
@@ -131,14 +144,15 @@ def main(argv: list[str] | None = None) -> int:
         "started_at": utc_now(),
         "region": args.region,
         "target": args.target,
-        "stack_name": STACK_NAME,
+        "stack_name": stack_name,
         "tracing_pre": pre_tracing,
     }
-    print(f"Running agentcore deploy (stack {STACK_NAME})...")
+    print(f"Running agentcore deploy (stack {stack_name})...")
     proc = _run_agentcore(
         ["deploy", "--yes", "--target", args.target, "--region", args.region, "--json"],
         cwd=ASSISTANT_DIR,
         env=env,
+        timeout=args.timeout_seconds,
     )
     tail = "\n".join((((proc.stdout or "") + "\n" + (proc.stderr or "")).splitlines())[-40:])
     report["deploy_exit_code"] = proc.returncode
@@ -148,7 +162,20 @@ def main(argv: list[str] | None = None) -> int:
         write_json(AGENTCORE_ARTIFACTS / "agentcore_deploy_report.json", report)
         raise RuntimeError(f"agentcore deploy failed with exit code {proc.returncode}")
 
-    state = fetch_agentcore_state(session, region=args.region, stack_name=STACK_NAME, target_name=args.target)
+    if not args.skip_policies:
+        print("Provisioning Gateway policy engine policies...")
+        from policy_provision import main as policy_main
+
+        pol_argv = ["--apply", "--region", args.region]
+        if args.profile:
+            pol_argv += ["--profile", args.profile]
+        policy_rc = policy_main(pol_argv)
+        report["policies_exit_code"] = policy_rc
+        if policy_rc != 0:
+            write_json(AGENTCORE_ARTIFACTS / "agentcore_deploy_report.json", report)
+            raise RuntimeError("policy_provision failed (see artifacts/identity/policy_provision.json)")
+
+    state = fetch_agentcore_state(session, region=args.region, stack_name=stack_name, target_name=args.target)
     existing = json.loads(AGENTCORE_STATE_PATH.read_text(encoding="utf-8")) if AGENTCORE_STATE_PATH.exists() else {}
     if existing.get("tools"):
         state["tools"] = existing["tools"]
@@ -164,21 +191,6 @@ def main(argv: list[str] | None = None) -> int:
         }
         for k, v in state["harnesses"].items()
     }
-    if not args.skip_policies:
-        print("Provisioning Gateway policy engine policies...")
-        from policy_provision import main as policy_main
-
-        pol_argv = ["--apply", "--region", args.region]
-        if args.profile:
-            pol_argv += ["--profile", args.profile]
-        policy_rc = policy_main(pol_argv)
-        report["policies_exit_code"] = policy_rc
-        if policy_rc != 0:
-            raise RuntimeError("policy_provision failed (see artifacts/identity/policy_provision.json)")
-        state = fetch_agentcore_state(session, region=args.region, stack_name=STACK_NAME, target_name=args.target)
-        if existing.get("tools"):
-            state["tools"] = existing["tools"]
-        write_json(AGENTCORE_STATE_PATH, state)
     report["policy_engines"] = {
         k: {"status": v.get("status"), "policies": sorted((v.get("policies") or {}).keys())}
         for k, v in (state.get("policy_engines") or {}).items()

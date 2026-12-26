@@ -66,10 +66,6 @@ def upsert_artifact(manifest: dict[str, Any], entry: dict[str, Any]) -> None:
     manifest["updated_at"] = utc_now()
 
 
-def artifact_by_id(manifest: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    return {a["artifact_id"]: a for a in manifest.get("artifacts", [])}
-
-
 def prune_to_plan(manifest: dict[str, Any], plan: dict[str, Any]) -> int:
     """Keep only artifacts selected in the snapshot plan plus SEC metadata artifacts."""
     keep: set[str] = set()
@@ -125,13 +121,13 @@ def finalize_manifest(manifest: dict[str, Any], *, write_committed_copy: bool = 
     manifest["total_bytes"] = sum(int(a.get("bytes") or 0) for a in manifest["artifacts"])
     manifest["manifest_hash"] = compute_manifest_hash(manifest)
     manifest["updated_at"] = utc_now()
-    path = write_json(manifest_path(str(manifest["snapshot_id"])), manifest)
+    path = manifest_path(str(manifest["snapshot_id"]))
     manifest["manifest_file"] = str(path.relative_to(PROJECT_ROOT)).replace("\\", "/")
+    write_json(path, manifest)
     if write_committed_copy:
         # Sanitized tracked copy: same content, no real emails/IDs (already redacted).
         committed = COMMITTED_MANIFEST_DIR / f"snapshot_{manifest['snapshot_id']}.json"
         write_json(committed, manifest)
-        manifest["committed_manifest_file"] = str(committed.relative_to(PROJECT_ROOT)).replace("\\", "/")
     return manifest
 
 

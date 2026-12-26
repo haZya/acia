@@ -14,12 +14,11 @@ from __future__ import annotations
 import argparse
 import json
 import time
-from datetime import datetime, timezone
-from pathlib import Path
+from datetime import datetime
 from typing import Any
 
-from aws_state import STACK_NAME, fetch_and_save_stack_outputs, load_stack_outputs, require_outputs
-from common import PROJECT_ROOT, load_config, make_boto3_session, resolve_aws_profile, utc_now, write_json
+from aws_state import STACK_NAME, fetch_and_save_stack_outputs, require_outputs
+from common import PROJECT_ROOT, list_all as _paginate, load_config, make_boto3_session, resolve_aws_profile, utc_now, write_json
 
 DATA_ARTIFACTS = PROJECT_ROOT / "artifacts" / "data"
 RESTRICTED_PROBES = [
@@ -49,21 +48,6 @@ def _json_safe(value: Any) -> Any:
     if isinstance(value, list):
         return [_json_safe(v) for v in value]
     return value
-
-
-def _paginate(fn, key: str, **kwargs) -> list[Any]:
-    items: list[Any] = []
-    token = None
-    while True:
-        kw = dict(kwargs)
-        if token:
-            kw["nextToken"] = token
-        resp = fn(**kw)
-        items.extend(resp.get(key, []) or [])
-        token = resp.get("nextToken")
-        if not token:
-            break
-    return items
 
 
 def wait_data_source(bedrock_agent, kb_id: str, ds_id: str, timeout: int = 300, interval: int = 5) -> dict[str, Any]:
@@ -150,7 +134,6 @@ def smoke_tests(runtime, kb_id: str) -> dict[str, Any]:
     public_q = "What were Amazon's consolidated net sales in Q3 2026 and AWS segment sales?"
     public_res = retrieve(runtime, kb_id, public_q, 5)
     public_text = " ".join(r["text"] for r in public_res["results"]).lower()
-    public_uris = [str(r["source_uri"]) for r in public_res["results"]]
     public_ok = public_res["result_count"] > 0 and any(
         tok in public_text for tok in ("201.9", "201,944", "45.98", "45,984", "39.3")
     )
@@ -287,7 +270,6 @@ def main(argv: list[str] | None = None) -> int:
             "all_indexed": all_indexed,
             "statuses": docs["statuses"],
         }
-        (DATA_ARTIFACTS).mkdir(parents=True, exist_ok=True)
         write_json(DATA_ARTIFACTS / f"kb_documents_{label}.json", docs)
         print(f"  {label}: listed documents={docs['count']} expected={expected} statuses={docs['statuses']}")
         if not all_indexed:

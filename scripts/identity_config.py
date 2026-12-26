@@ -7,13 +7,12 @@ never print or commit them.
 """
 from __future__ import annotations
 
-import json
 import os
 import re
 from pathlib import Path
 from typing import Any
 
-from common import PROJECT_ROOT, load_local_config, make_boto3_session, utc_now, write_json
+from common import PROJECT_ROOT, load_local_config, make_boto3_session, read_json_dict, save_json_state
 
 IDENTITY_STATE_PATH = PROJECT_ROOT / "artifacts" / "identity-state.json"
 
@@ -177,16 +176,8 @@ def load_acl_profiles(acl_path: Path | None = None) -> dict[str, str]:
 
 
 def load_identity_state(path: Path = IDENTITY_STATE_PATH) -> dict[str, Any]:
-    p = Path(path)
-    if not p.exists():
-        return {}
-    try:
-        data = json.loads(p.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return {}
-    return data if isinstance(data, dict) else {}
+    return read_json_dict(path)
 
 
 def save_identity_state(state: dict[str, Any], path: Path = IDENTITY_STATE_PATH) -> Path:
-    state["updated_at"] = utc_now()
-    return write_json(Path(path), state)
+    return save_json_state(state, path)

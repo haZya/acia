@@ -21,7 +21,6 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-import yaml
 from botocore.config import Config
 from botocore.exceptions import ClientError
 
@@ -112,8 +111,12 @@ def _find_existing_job(agentcore, prefix: str) -> dict[str, Any] | None:
         if token:
             kwargs["nextToken"] = token
         resp = agentcore.list_batch_evaluations(**kwargs)
-        items = resp.get("batchEvaluations") or resp.get("items") or []
-        matches.extend(j for j in items if str(j.get("batchEvaluationName") or "").startswith(prefix))
+        items = resp.get("batchEvaluations") or []
+        matches.extend(
+            j for j in items
+            if str(j.get("batchEvaluationName") or "").startswith(prefix)
+            and j.get("status") in ("COMPLETED", "COMPLETED_WITH_ERRORS")
+        )
         token = resp.get("nextToken")
         if not token:
             break
@@ -524,7 +527,23 @@ def main(argv: list[str] | None = None) -> int:
     combined["generated_at"] = utc_now()
     write_json(scores_dir / "agentcore_scores.json", combined)
     print(f"Wrote {scores_dir / 'agentcore_scores.json'}")
+    failed_arms = _failed_arms(sessions_by_arm, combined["arms"])
+    if failed_arms:
+        print(f"AgentCore evaluation failed or did not complete for arms: {', '.join(sorted(failed_arms))}", file=sys.stderr)
+        return 1
     return 0
+
+
+def _failed_arms(attempted: dict[str, Any], arms_summary: dict[str, Any]) -> list[str]:
+    failed = []
+    for arm in attempted:
+        arm_result = arms_summary.get(arm) or {}
+        job = arm_result.get("job") or {}
+        if arm_result.get("status") == "start_failed" or not job or job.get("final_status") not in (
+            "COMPLETED", "COMPLETED_WITH_ERRORS"
+        ):
+            failed.append(arm)
+    return failed
 
 
 if __name__ == "__main__":

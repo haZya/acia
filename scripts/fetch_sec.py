@@ -20,9 +20,7 @@ from common import (
     PoliteHttpClient,
     load_config,
     sec_user_agent,
-    sha256_file,
     utc_now,
-    write_json,
 )
 from manifest import (
     finalize_manifest,

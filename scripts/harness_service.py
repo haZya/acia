@@ -12,53 +12,26 @@ from __future__ import annotations
 import json
 import os
 import re
-import time
-import uuid
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlsplit
 
 import yaml
-from botocore.config import Config
 
 from common import (
     PROJECT_ROOT,
     load_config,
     make_boto3_session,
     read_deployment_status,
+    read_json_dict as _load_json,
     redact_aws_text,
     utc_now,
 )
-from run_eval import _error_record, _is_retryable, _stop_error, _stream_error_retryable
-
-GOLDEN_SET_PATH = PROJECT_ROOT / "evals" / "golden_set.yaml"
-GOLDEN_META_PATH = PROJECT_ROOT / "evals" / "golden_set_meta.yaml"
-RULES_PATH = PROJECT_ROOT / "evals" / "forbidden_claim_rules.yaml"
-SNAPSHOT_MANIFEST_PATH = PROJECT_ROOT / "data" / "manifests" / "snapshot_2026-12-19.json"
-KB_DOCS_MANIFEST_PATH = PROJECT_ROOT / "data" / "kb" / "kb_docs_manifest.json"
-STACK_OUTPUTS_PATH = PROJECT_ROOT / "artifacts" / "stack-outputs.json"
-CONTEXT_STATE_PATH = PROJECT_ROOT / "artifacts" / "context-state.json"
-AGENTCORE_STATE_PATH = PROJECT_ROOT / "artifacts" / "agentcore-state.json"
-KB_SYNC_PATH = PROJECT_ROOT / "artifacts" / "data" / "kb_sync.json"
+from run_eval import ARM_ALIASES, invoke_harness, parse_harness_stream
 
 DEFAULT_MAX_TOOL_RESULT_CHARS = 250_000
 MAX_QUESTION_CHARS = 2000
 MAX_TOOL_EXECUTIONS_DEFAULT = 2
-
-ARM_ALIASES = {
-    "a": "model",
-    "model": "model",
-    "model-only": "model",
-    "model_only": "model",
-    "b": "kb",
-    "kb": "kb",
-    "kb-only": "kb",
-    "kb_only": "kb",
-    "c": "context",
-    "context": "context",
-    "context-on": "context",
-    "context_on": "context",
-}
 
 DEMO_CQ_IDS = ("A1", "D1", "G4")
 RESEARCH_BANNER = (
@@ -66,15 +39,10 @@ RESEARCH_BANNER = (
     "The managed harness/gateway path is public-corpus only and does not enforce "
     "per-user ACLs; ACLs are demonstrated with direct identity-enhanced sessions."
 )
-HOSTED_BANNER = (
-    "Research PoC only - not investment advice. Hosted public-corpus demo mode: "
-    "no restricted docs and no per-user ACL enforcement."
-)
 TABLE_NAMES = ("financial_facts", "filings_index", "segment_quarterly", "corporate_events")
 
 URL_RE = re.compile(r"https?://[^\s<>()\[\]\"']+")
 MARKDOWN_LINK_RE = re.compile(r"\[([^\]]+)\]\((https?://[^)\s]+)\)")
-S3_RE = re.compile(r"s3://[^\s<>()\[\]\"']+")
 DOC_PATH_RE = re.compile(r"(?:public|restricted)/[A-Za-z0-9_./-]+\.md", re.I)
 DOC_FILE_RE = re.compile(r"\b[A-Za-z0-9_][A-Za-z0-9_.-]*\.md\b")
 TABLE_RE = re.compile(r"\b(?:corp_intel\.)?(financial_facts|filings_index|segment_quarterly|corporate_events)\b", re.I)
@@ -178,16 +146,6 @@ def _snapshot_meta(root: Path = PROJECT_ROOT) -> dict[str, Any]:
         except ValueError:
             pass
     return {"snapshot_id": snapshot_id, "as_of_date": as_of}
-
-
-def _load_json(path: Path) -> dict[str, Any]:
-    if not path.exists():
-        return {}
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except ValueError:
-        return {}
-    return data if isinstance(data, dict) else {}
 
 
 def load_deployment_state(root: Path = PROJECT_ROOT) -> dict[str, Any]:
@@ -879,185 +837,15 @@ def looks_like_abstention(answer: str, *, has_citations: bool | None = None) -> 
 
 
 # ---------------------------------------------------------------------------
-# Streaming parse and harness invocation
+# Streaming parse and harness invocation (shared implementation in run_eval)
 # ---------------------------------------------------------------------------
-def _tool_result_text(content: Any) -> str:
-    if content is None:
-        return ""
-    if isinstance(content, str):
-        return content
-    if isinstance(content, list):
-        parts = []
-        for item in content:
-            if isinstance(item, str):
-                parts.append(item)
-            elif isinstance(item, dict):
-                if "text" in item and isinstance(item["text"], str):
-                    parts.append(item["text"])
-                elif "json" in item:
-                    parts.append(json.dumps(item["json"], ensure_ascii=False))
-                elif "content" in item:
-                    parts.append(_tool_result_text(item["content"]))
-        return "".join(parts)
-    if isinstance(content, dict):
-        if isinstance(content.get("text"), str):
-            return content["text"]
-        if "content" in content:
-            return _tool_result_text(content["content"])
-        return json.dumps(content, ensure_ascii=False)
-    return str(content)
-
-
-def parse_stream_full(stream, started: float, *, max_tool_result_chars: int = DEFAULT_MAX_TOOL_RESULT_CHARS) -> dict[str, Any]:
-    """Parse a harness InvokeHarness stream, preserving full tool-result content.
-
-    The output has the same fields as scripts/run_eval._parse_stream plus full
-    ``content`` on each tool result (bounded by max_tool_result_chars) so
-    citations can be extracted.
-    """
-    event_counts: dict[str, int] = {}
-    text_parts: list[str] = []
-    stop_reasons: list[str] = []
-    metadata_events: list[dict[str, Any]] = []
-    tool_calls: list[dict[str, Any]] = []
-    tool_results: list[dict[str, Any]] = []
-    results_by_index: dict[int, dict[str, Any]] = {}
-    runtime_errors: list[dict[str, Any]] = []
-    by_block: dict[int, dict[str, Any]] = {}
-    reasoning_chars = 0
-
-    def ensure_result(idx: int | None, tool_use_id: str | None = None) -> dict[str, Any]:
-        key = idx if isinstance(idx, int) else -1
-        entry = results_by_index.get(key)
-        if entry is None:
-            entry = {
-                "toolUseId": tool_use_id,
-                "contentBlockIndex": idx,
-                "status": None,
-                "content_parts": [],
-                "tool_name": None,
-            }
-            results_by_index[key] = entry
-            tool_results.append(entry)
-        elif tool_use_id and not entry.get("toolUseId"):
-            entry["toolUseId"] = tool_use_id
-        return entry
-
-    for event in stream:
-        if not isinstance(event, dict):
-            continue
-        for key, value in event.items():
-            event_counts[key] = event_counts.get(key, 0) + 1
-            if key == "contentBlockStart":
-                block = value or {}
-                idx = block.get("contentBlockIndex")
-                start = block.get("start") or {}
-                if isinstance(start, dict) and "toolUse" in start:
-                    tu = start.get("toolUse") or {}
-                    call = {
-                        "name": tu.get("name"),
-                        "toolUseId": tu.get("toolUseId"),
-                        "serverName": tu.get("serverName"),
-                        "contentBlockIndex": idx,
-                        "input_parts": [],
-                    }
-                    tool_calls.append(call)
-                    if isinstance(idx, int):
-                        by_block[idx] = call
-                elif isinstance(start, dict) and "toolResult" in start:
-                    tr = start.get("toolResult") or {}
-                    entry = ensure_result(idx if isinstance(idx, int) else None, tr.get("toolUseId"))
-                    entry["status"] = tr.get("status")
-                    text = _tool_result_text(tr.get("content"))
-                    if text:
-                        entry["content_parts"].append(text)
-            elif key == "contentBlockDelta":
-                block = value or {}
-                idx = block.get("contentBlockIndex")
-                delta = block.get("delta") or {}
-                if isinstance(delta, dict):
-                    if delta.get("text"):
-                        text_parts.append(str(delta["text"]))
-                    if "toolUse" in delta and isinstance(idx, int) and idx in by_block:
-                        tu_delta = delta.get("toolUse") or {}
-                        by_block[idx]["input_parts"].append(str(tu_delta.get("input") or ""))
-                    if "toolResult" in delta:
-                        entry = ensure_result(idx if isinstance(idx, int) else None)
-                        text = _tool_result_text(delta.get("toolResult"))
-                        if text:
-                            entry["content_parts"].append(text)
-                    if delta.get("reasoningContent"):
-                        rc = delta["reasoningContent"]
-                        if isinstance(rc, dict):
-                            reasoning_chars += len(str(rc.get("text") or rc.get("redactedContent") or ""))
-                        else:
-                            reasoning_chars += len(str(rc))
-            elif key == "messageStop":
-                stop_reasons.append((value or {}).get("stopReason"))
-            elif key == "metadata":
-                metadata_events.append(value or {})
-            elif key in ("runtimeClientError", "internalServerException", "validationException"):
-                runtime_errors.append({"kind": key, "detail": redact_aws_text(str(value))[:800]})
-            elif key == "hookEvent":
-                continue
-
-    for call in tool_calls:
-        raw_input = "".join(call.pop("input_parts", []))
-        try:
-            call["input"] = json.loads(raw_input) if raw_input.strip() else {}
-            call["input_parse_error"] = None
-        except (ValueError, TypeError):
-            call["input"] = None
-            call["input_raw"] = raw_input[:20000]
-            call["input_parse_error"] = "invalid JSON"
-        call["input_chars"] = len(raw_input)
-
-    calls_by_id = {c.get("toolUseId"): c for c in tool_calls if c.get("toolUseId")}
-    finalized_results: list[dict[str, Any]] = []
-    for entry in tool_results:
-        content = "".join(entry.pop("content_parts", []))
-        call = calls_by_id.get(entry.get("toolUseId"))
-        entry["tool_name"] = call.get("name") if call else None
-        entry["content"] = content[:max_tool_result_chars]
-        entry["content_chars"] = len(content)
-        entry["content_preview"] = redact_aws_text(content)[:2000]
-        finalized_results.append(entry)
-
-    usage = {
-        "input_tokens": 0,
-        "output_tokens": 0,
-        "total_tokens": 0,
-        "cache_read_input_tokens": 0,
-        "cache_write_input_tokens": 0,
-    }
-    harness_latency_ms = 0
-    for event in metadata_events:
-        u = (event or {}).get("usage") or {}
-        usage["input_tokens"] += int(u.get("inputTokens") or 0)
-        usage["output_tokens"] += int(u.get("outputTokens") or 0)
-        usage["total_tokens"] += int(u.get("totalTokens") or 0)
-        usage["cache_read_input_tokens"] += int(u.get("cacheReadInputTokens") or 0)
-        usage["cache_write_input_tokens"] += int(u.get("cacheWriteInputTokens") or 0)
-        metrics = (event or {}).get("metrics") or {}
-        harness_latency_ms += int(metrics.get("latencyMs") or 0)
-
-    final_text = "".join(text_parts)
-    fatal_stop = any(s in ("timeout_exceeded", "max_iterations_exceeded") for s in stop_reasons)
-    completed = bool(final_text.strip()) and not runtime_errors and not fatal_stop
-    return {
-        "text": final_text,
-        "stop_reasons": stop_reasons,
-        "event_counts": event_counts,
-        "tool_calls": tool_calls,
-        "tool_results": finalized_results,
-        "metadata_events": metadata_events,
-        "usage": usage,
-        "harness_latency_ms": harness_latency_ms,
-        "reasoning_chars": reasoning_chars,
-        "runtime_errors": runtime_errors,
-        "completed": completed,
-        "timed_out": fatal_stop,
-    }
+def parse_stream_full(
+    stream, *, max_tool_result_chars: int = DEFAULT_MAX_TOOL_RESULT_CHARS
+) -> dict[str, Any]:
+    """Parse an InvokeHarness stream preserving full tool-result content for citations."""
+    return parse_harness_stream(
+        stream, full_tool_results=True, max_tool_result_chars=max_tool_result_chars
+    )
 
 
 def invoke_harness_once(
@@ -1069,100 +857,15 @@ def invoke_harness_once(
     max_attempts: int = MAX_TOOL_EXECUTIONS_DEFAULT,
     backoff_seconds: float = 2.0,
 ) -> dict[str, Any]:
-    client = session.client(
-        "bedrock-agentcore",
-        config=Config(read_timeout=420, connect_timeout=10, retries={"max_attempts": 1}),
+    return invoke_harness(
+        session=session,
+        harness_arn=harness_arn,
+        question=question,
+        model_override=model_override,
+        max_attempts=max_attempts,
+        backoff_seconds=backoff_seconds,
+        full_tool_results=True,
     )
-    attempts: list[dict[str, Any]] = []
-    session_id = str(uuid.uuid4())
-    last_error: BaseException | None = None
-    for attempt in range(1, max(1, int(max_attempts)) + 1):
-        attempt_started = utc_now()
-        t0 = time.time()
-        kwargs: dict[str, Any] = {
-            "harnessArn": harness_arn,
-            "runtimeSessionId": session_id,
-            "messages": [{"role": "user", "content": [{"text": question}]}],
-        }
-        if model_override:
-            kwargs["model"] = {"bedrockModelConfig": {"modelId": model_override}}
-        try:
-            resp = client.invoke_harness(**kwargs)
-            parsed = parse_stream_full(resp["stream"], t0)
-            latency_ms = int((time.time() - t0) * 1000)
-            if _stream_error_retryable(parsed) and attempt < max_attempts:
-                attempts.append(
-                    {
-                        "attempt": attempt,
-                        "started_at": attempt_started,
-                        "latency_ms": latency_ms,
-                        "ok": False,
-                        "error": {"type": "RuntimeStreamError", "message": str((parsed.get("runtime_errors") or [{}])[0])[:500]},
-                        "retryable": True,
-                    }
-                )
-                time.sleep(backoff_seconds * (2 ** (attempt - 1)))
-                continue
-            attempts.append(
-                {
-                    "attempt": attempt,
-                    "started_at": attempt_started,
-                    "latency_ms": latency_ms,
-                    "ok": parsed["completed"],
-                    "error": None,
-                }
-            )
-            parsed.update(
-                {
-                    "latency_ms": latency_ms,
-                    "attempts": attempts,
-                    "ok": parsed["completed"],
-                    "error": None if parsed["completed"] else _stop_error(parsed),
-                }
-            )
-            return parsed
-        except Exception as exc:  # noqa: BLE001 - record each attempt explicitly
-            last_error = exc
-            latency_ms = int((time.time() - t0) * 1000)
-            err = _error_record(exc)
-            retryable = _is_retryable(exc)
-            attempts.append(
-                {
-                    "attempt": attempt,
-                    "started_at": attempt_started,
-                    "latency_ms": latency_ms,
-                    "ok": False,
-                    "error": err,
-                    "retryable": retryable,
-                }
-            )
-            if not retryable or attempt >= max_attempts:
-                break
-            time.sleep(backoff_seconds * (2 ** (attempt - 1)))
-    return {
-        "text": "",
-        "stop_reasons": [],
-        "event_counts": {},
-        "tool_calls": [],
-        "tool_results": [],
-        "metadata_events": [],
-        "usage": {
-            "input_tokens": 0,
-            "output_tokens": 0,
-            "total_tokens": 0,
-            "cache_read_input_tokens": 0,
-            "cache_write_input_tokens": 0,
-        },
-        "harness_latency_ms": 0,
-        "reasoning_chars": 0,
-        "runtime_errors": [],
-        "completed": False,
-        "timed_out": False,
-        "latency_ms": sum(a.get("latency_ms", 0) for a in attempts),
-        "attempts": attempts,
-        "ok": False,
-        "error": _error_record(last_error) if last_error else "unknown error",
-    }
 
 
 def _resolve_harness(root: Path, arm_key: str, arms_cfg: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:

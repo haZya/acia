@@ -23,7 +23,6 @@ Outputs (untracked, sanitized):
 from __future__ import annotations
 
 import argparse
-import json
 import math
 import os
 import re
@@ -242,11 +241,6 @@ def numeric_check_matches(answer_text: str, numeric_check: dict[str, Any]) -> tu
             continue
         if math.isclose(c["value"], expected, abs_tol=allowed + 1e-9):
             return True, c
-        # Also allow relative comparison directly on the raw number in case the
-        # answer stated the expected scale without a unit word.
-        if kind == "plain" and unit in ("percent", "percentage_points"):
-            if math.isclose(c["value"], expected, abs_tol=allowed + 1e-9):
-                return True, c
     return False, None
 
 
