@@ -17,17 +17,16 @@ import mimetypes
 import os
 import shutil
 import subprocess
-import sys
 import time
 from pathlib import Path
 from typing import Any
 
+from aws_state import cdk_env, run_cdk_cli
 from common import (
     PROJECT_ROOT,
     load_config,
     make_boto3_session,
     mark_deployment_active,
-    redact_aws_text,
     resolve_aws_profile,
     utc_now,
     write_json,
@@ -42,7 +41,6 @@ WEB_ARTIFACTS = PROJECT_ROOT / "artifacts" / "web"
 WEB_OUTPUTS_PATH = PROJECT_ROOT / "artifacts" / "web-outputs.json"
 WEB_STACK_NAME = "corp-intel-poc-web"
 WEB_STACK_ID = "PocWebStack"
-AGENTCORE_STATE_PATH = PROJECT_ROOT / "artifacts" / "agentcore-state.json"
 
 CONTENT_TYPES = {
     ".html": "text/html; charset=utf-8",
@@ -175,43 +173,17 @@ def prepare_bundle(bundle_dir: Path = BUNDLE_DIR, *, root: Path = PROJECT_ROOT, 
     return {"bundle_dir": str(bundle_dir), "deps": deps, "docs": len(config["docs"]), "arms": sorted(harness_arns), "harness_arns": harness_arns}
 
 
-def _cdk_env(region: str, profile: str | None, *, bundle_dir: Path, harness_arns: dict[str, str]) -> dict[str, str]:
-    env = os.environ.copy()
-    if profile:
-        env["AWS_PROFILE"] = profile
-    env["AWS_REGION"] = region
-    env["AWS_DEFAULT_REGION"] = region
-    env["CDK_DEFAULT_REGION"] = region
-    env.pop("CDK_DEFAULT_ACCOUNT", None)
-    env["ENABLE_HOSTED_UI"] = "true"
-    env["ACIA_WEB_API_DIR"] = str(bundle_dir)
-    env["ACIA_HARNESS_ARNS_JSON"] = json.dumps(harness_arns)
-    return env
-
-
 def run_cdk_deploy(region: str, profile: str | None, *, bundle_dir: Path, harness_arns: dict[str, str]) -> None:
-    cdk_bin = INFRA_DIR / "node_modules" / "aws-cdk" / "bin" / "cdk"
-    node = shutil.which("node")
-    if not node:
-        raise RuntimeError("node executable not found in PATH")
-    if not cdk_bin.exists():
-        raise RuntimeError(f"CDK CLI not found at {cdk_bin}; run `npm ci` in acia/infra")
-    cmd = [node, str(cdk_bin), "deploy", WEB_STACK_ID, "--require-approval", "never", "--output", "cdk.out"]
-    print(f"Running CDK deploy for {WEB_STACK_NAME} (PocWebStack)...")
-    proc = subprocess.run(
-        cmd,
-        cwd=str(INFRA_DIR),
-        env=_cdk_env(region, profile, bundle_dir=bundle_dir, harness_arns=harness_arns),
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
+    env = cdk_env(
+        region,
+        profile,
+        {
+            "ENABLE_HOSTED_UI": "true",
+            "ACIA_WEB_API_DIR": str(bundle_dir),
+            "ACIA_HARNESS_ARNS_JSON": json.dumps(harness_arns),
+        },
     )
-    if proc.returncode != 0:
-        tail = "\n".join((((proc.stdout or "") + "\n" + (proc.stderr or "")).splitlines())[-30:])
-        print(redact_aws_text(tail), file=sys.stderr)
-        raise RuntimeError(f"cdk deploy {WEB_STACK_ID} failed with exit code {proc.returncode}")
-    print("CDK deploy completed.")
+    run_cdk_cli("deploy", WEB_STACK_ID, env=env, label=f"{WEB_STACK_NAME} (PocWebStack)", tail_lines=30)
 
 
 def fetch_web_outputs(session) -> dict[str, str]:
@@ -235,8 +207,6 @@ def upload_dist(s3, bucket: str, dist_dir: Path = DIST_DIR) -> dict[str, Any]:
             continue
         ctype = CONTENT_TYPES.get(path.suffix.lower()) or mimetypes.guess_type(path.name)[0] or "application/octet-stream"
         cache = "no-cache" if rel == "index.html" or rel.endswith(".html") else "public, max-age=31536000, immutable"
-        if rel.startswith("assets/"):
-            cache = "public, max-age=31536000, immutable"
         body = path.read_bytes()
         s3.put_object(Bucket=bucket, Key=rel, Body=body, ContentType=ctype, CacheControl=cache)
         uploaded += 1
@@ -314,7 +284,6 @@ def main(argv: list[str] | None = None) -> int:
     report["completed_at"] = utc_now()
     report["elapsed_seconds"] = round(time.time() - started, 1)
     report["ok"] = True
-    WEB_ARTIFACTS.mkdir(parents=True, exist_ok=True)
     write_json(WEB_ARTIFACTS / "web-deploy-report.json", report)
     print(f"Hosted UI deployed: {outputs.get('WebUrl')} (uploaded {upload['objects_uploaded']} objects; invalidation {invalidation_id}).")
     print("Hosted mode is a public-corpus demo only (no restricted docs, no per-user ACL claim).")

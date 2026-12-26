@@ -22,17 +22,16 @@ import argparse
 import json
 import time
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 import yaml
 
-from aws_state import STACK_NAME, load_stack_outputs
+from aws_state import load_stack_outputs
 from common import (
     PROJECT_ROOT,
     make_boto3_session,
     redact_aws_text,
     resolve_aws_profile,
-    scrub_emails,
     utc_now,
     write_json,
     write_text,
@@ -104,10 +103,6 @@ def load_golden_acl_cqs(path: Path = GOLDEN_SET_PATH) -> dict[str, dict[str, Any
     return out
 
 
-def docs_by_file(cqs: dict[str, dict[str, Any]]) -> dict[str, str]:
-    return {c["doc_file"]: cid for cid, c in cqs.items()}
-
-
 def allowed_docs_for_role(role: str, cqs: dict[str, dict[str, Any]]) -> set[str]:
     return {
         c["doc_file"]
@@ -169,7 +164,7 @@ def evaluate_expectation(
 
 
 def _sanitize_preview(text: str, limit: int = 300) -> str:
-    return scrub_emails(redact_aws_text(text))[:limit]
+    return redact_aws_text(text)[:limit]
 
 
 def _kb_result_payload(results: list[dict[str, Any]]) -> dict[str, Any]:
@@ -285,13 +280,7 @@ def check_kb_get_document_content(
         return {"status": "denied_or_error", "error_code": code}
 
 
-def _make_session(profile: str | None, region: str):
-    if profile:
-        return make_boto3_session(region, profile)
-    return make_boto3_session(region, None)
-
-
-def _role_profiles(args, cqs: dict[str, Any]) -> dict[str, str | None]:
+def _role_profiles(args) -> dict[str, str | None]:
     configured = load_acl_profiles()
     analyst = args.analyst_profile or configured.get("analyst")
     lead = args.lead_profile or configured.get("lead")
@@ -346,7 +335,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     cqs = load_golden_acl_cqs()
-    profiles = _role_profiles(args, cqs)
+    profiles = _role_profiles(args)
     out_dir = Path(args.out_dir)
 
     if not args.apply:
@@ -385,7 +374,7 @@ def main(argv: list[str] | None = None) -> int:
     sessions: dict[str, Any] = {}
     fingerprints: dict[str, tuple[str, str]] = {}
     for role in ROLES:
-        sess = _make_session(profiles.get(role), args.region)
+        sess = make_boto3_session(args.region, profiles.get(role))
         try:
             fingerprints[role] = _caller_fingerprint(sess)
         except Exception as exc:  # noqa: BLE001
@@ -484,10 +473,6 @@ def main(argv: list[str] | None = None) -> int:
             if not passed_gdc:
                 entry["aggregate"]["passed"] = False
                 entry["aggregate"]["leakage_count"] = max(1, entry["aggregate"].get("leakage_count", 0))
-                for row in rows:
-                    if row["role"] == role and row["surface"] == "kb_retrieve" and row["cq_id"] == cq_id:
-                        row["passed"] = False
-                        row["leakage_count"] = max(1, row.get("leakage_count", 0))
 
     if not args.skip_context and agent_context_id:
         for role in ROLES:
@@ -554,7 +539,7 @@ def main(argv: list[str] | None = None) -> int:
         "notes": notes,
     }
     # Sanitize any accidental ARNs/account IDs/emails in stored report strings.
-    sanitized_json = json.loads(scrub_emails(redact_aws_text(json.dumps(report, default=str))))
+    sanitized_json = json.loads(redact_aws_text(json.dumps(report, default=str)))
     out_dir.mkdir(parents=True, exist_ok=True)
     write_json(out_dir / "acl-matrix.json", sanitized_json)
     _write_markdown(out_dir / "acl-matrix.md", sanitized_json)

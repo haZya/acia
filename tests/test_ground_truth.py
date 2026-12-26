@@ -70,7 +70,7 @@ def test_ground_truth_sql_files_exist_and_are_single_statement_files():
     # all sql files use the logical table names
     for p in GT_DIR.glob("*.sql"):
         sql = p.read_text(encoding="utf-8")
-        assert "corp_intel." in sql or p.name == "D2_note.sql"
+        assert "corp_intel." in sql
 
 
 @pytest.mark.skipif(not (CURATED / "financial_facts.parquet").exists(), reason="curated data not built locally")
@@ -85,3 +85,24 @@ def test_ground_truth_build_matches_committed_golden_set():
         assert a["id"] == b["id"]
         assert a["expected_response"] == b["expected_response"]
         assert a["numeric_checks"] == b["numeric_checks"]
+
+
+@pytest.mark.skipif(not (CURATED / "financial_facts.parquet").exists(), reason="curated data not built locally")
+def test_ground_truth_main_default_is_non_destructive_to_tracked_evals(tmp_path: Path):
+    import hashlib
+
+    import build_ground_truth as bgt
+
+    tracked = [GOLDEN, ROOT / "evals" / "golden_set_meta.yaml", *sorted(GT_DIR.glob("*.sql"))]
+    before = {p: hashlib.sha256(p.read_bytes()).hexdigest() for p in tracked}
+    rc = bgt.main(["--out-dir", str(tmp_path)])
+    assert rc == 0
+    after = {p: hashlib.sha256(p.read_bytes()).hexdigest() for p in tracked}
+    assert before == after
+
+    draft = yaml.safe_load((tmp_path / "golden_set.yaml").read_text(encoding="utf-8"))
+    committed = yaml.safe_load(GOLDEN.read_text(encoding="utf-8"))
+    assert draft == committed
+    meta = yaml.safe_load((tmp_path / "golden_set_meta.yaml").read_text(encoding="utf-8"))
+    assert meta["status"] == "draft"
+    assert all(v["ok"] for v in meta["sql_verification"].values())

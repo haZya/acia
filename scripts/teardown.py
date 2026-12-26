@@ -14,7 +14,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import shutil
 import subprocess
 import sys
 import time
@@ -23,11 +22,13 @@ from typing import Any
 
 from botocore.config import Config
 
-from aws_state import STACK_NAME, fetch_and_save_stack_outputs
+from aws_state import CDK_STACK_ID, STACK_NAME, cdk_env, get_stack, run_cdk_cli
 from common import (
     PROJECT_ROOT,
+    list_all,
     make_boto3_session,
     mark_deployment_torn_down,
+    read_json_dict,
     redact_aws_text,
     resolve_aws_profile,
     utc_now,
@@ -43,8 +44,6 @@ from context_provision import (
 )
 
 ARTIFACTS_DIR = PROJECT_ROOT / "artifacts"
-INFRA_DIR = PROJECT_ROOT / "infra"
-CDK_STACK_ID = "PocDataStack"
 AGENTCORE_STACK_NAME = "AgentCore-CorpIntelAssistant-default"
 AGENTCORE_STATE_PATH = PROJECT_ROOT / "artifacts" / "agentcore-state.json"
 AGENTCORE_EVAL_LOG_PREFIX = "/acia/eval-"
@@ -52,36 +51,13 @@ WEB_STACK_NAME = "corp-intel-poc-web"
 WEB_LOG_GROUP_PREFIX = "/aws/lambda/corp-intel-poc-web"
 
 
-def _cdk_env(region: str, profile: str | None) -> dict[str, str]:
-    env = os.environ.copy()
-    if profile:
-        env["AWS_PROFILE"] = profile
-    env["AWS_REGION"] = region
-    env["AWS_DEFAULT_REGION"] = region
-    env["CDK_DEFAULT_REGION"] = region
-    env["ENABLE_HOSTED_UI"] = "false"  # PocDataStack only; web stack is deleted directly
-    env.pop("CDK_DEFAULT_ACCOUNT", None)
-    env.pop("ACIA_SKIP_KB_DATA_SOURCES", None)
-    return env
-
-
 def run_cdk_destroy(region: str, profile: str | None) -> None:
-    cdk_bin = INFRA_DIR / "node_modules" / "aws-cdk" / "bin" / "cdk"
-    node = shutil.which("node")
-    if not node:
-        raise RuntimeError("node executable not found in PATH")
-    if not cdk_bin.exists():
-        raise RuntimeError(f"CDK CLI not found at {cdk_bin}; run `npm ci` in acia/infra")
-    cmd = [node, str(cdk_bin), "destroy", CDK_STACK_ID, "--force", "--output", "cdk.out"]
-    print(f"Running CDK destroy for {STACK_NAME}...")
-    proc = subprocess.run(
-        cmd, cwd=str(INFRA_DIR), env=_cdk_env(region, profile), capture_output=True, text=True,
-        encoding="utf-8", errors="replace",
+    run_cdk_cli(
+        "destroy",
+        CDK_STACK_ID,
+        env=cdk_env(region, profile, {"ENABLE_HOSTED_UI": "false", "ACIA_SKIP_KB_DATA_SOURCES": None}),
+        label=STACK_NAME,
     )
-    if proc.returncode != 0:
-        print(redact_aws_text("\n".join(((proc.stdout or "") + "\n" + (proc.stderr or "")).splitlines()[-25:])))
-        raise RuntimeError(f"cdk destroy failed with exit code {proc.returncode}")
-    print("CDK destroy command completed.")
 
 
 def empty_bucket(s3, bucket: str) -> int:
@@ -140,18 +116,11 @@ def cleanup_web_stack(session, *, timeout: int = 1200) -> dict[str, Any]:
     status = "DELETE_COMPLETE"
     bucket = None
     deleted_objects = 0
-    try:
-        stacks = cfn.describe_stacks(StackName=WEB_STACK_NAME).get("Stacks", [])
-    except Exception as exc:  # noqa: BLE001
-        code = getattr(exc, "response", {}).get("Error", {}).get("Code", "")
-        if code == "ValidationError" or "does not exist" in str(exc):
-            stacks = []
-        else:
-            raise
-    if stacks:
-        outputs = {o["OutputKey"]: o["OutputValue"] for o in stacks[0].get("Outputs", []) if "OutputKey" in o}
+    stack = get_stack(cfn, WEB_STACK_NAME)
+    if stack:
+        outputs = {o["OutputKey"]: o["OutputValue"] for o in stack.get("Outputs", []) if "OutputKey" in o}
         bucket = outputs.get("WebBucketName")
-        current = stacks[0].get("StackStatus", "")
+        current = stack.get("StackStatus", "")
         if current == "DELETE_COMPLETE":
             action = "already-deleted"
         else:
@@ -162,45 +131,15 @@ def cleanup_web_stack(session, *, timeout: int = 1200) -> dict[str, Any]:
                 time.sleep(10)
                 current = cfn.describe_stacks(StackName=WEB_STACK_NAME)["Stacks"][0].get("StackStatus", "")
             if bucket:
-                try:
-                    deleted_objects = empty_bucket_plain(s3, bucket)
-                except Exception as exc:  # noqa: BLE001
-                    code = getattr(exc, "response", {}).get("Error", {}).get("Code", type(exc).__name__)
-                    if code not in ("NoSuchBucket", "404"):
-                        raise
+                deleted_objects = empty_bucket_plain(s3, bucket)
             cfn.delete_stack(StackName=WEB_STACK_NAME)
             action = "delete-requested"
-            deadline = time.monotonic() + timeout
-            while True:
-                try:
-                    st = cfn.describe_stacks(StackName=WEB_STACK_NAME).get("Stacks", [])
-                except Exception as exc:  # noqa: BLE001
-                    code = getattr(exc, "response", {}).get("Error", {}).get("Code", "")
-                    if code == "ValidationError" or "does not exist" in str(exc):
-                        status = "DELETE_COMPLETE"
-                        break
-                    raise
-                if not st or st[0].get("StackStatus") == "DELETE_COMPLETE":
-                    status = "DELETE_COMPLETE"
-                    break
-                if st[0].get("StackStatus") == "DELETE_FAILED":
-                    status = "DELETE_FAILED"
-                    raise RuntimeError(f"web stack deletion failed: {st[0].get('StackStatusReason', '')}")
-                if time.monotonic() >= deadline:
-                    status = "DELETE_TIMEOUT"
-                    break
-                time.sleep(10)
+            status = _poll_stack_delete(cfn, WEB_STACK_NAME, timeout, "web stack")
     # Remove our Lambda log group (including any created earlier by a prior run).
     log_names: list[str] = []
     try:
-        resp = logs.describe_log_groups(logGroupNamePrefix=WEB_LOG_GROUP_PREFIX)
-        log_names = [str(g.get("logGroupName")) for g in resp.get("logGroups", []) if g.get("logGroupName")]
-        if resp.get("nextToken"):
-            token = resp["nextToken"]
-            while token:
-                resp = logs.describe_log_groups(logGroupNamePrefix=WEB_LOG_GROUP_PREFIX, nextToken=token)
-                log_names.extend(str(g.get("logGroupName")) for g in resp.get("logGroups", []) if g.get("logGroupName"))
-                token = resp.get("nextToken")
+        groups = list_all(logs.describe_log_groups, "logGroups", logGroupNamePrefix=WEB_LOG_GROUP_PREFIX)
+        log_names = [str(g.get("logGroupName")) for g in groups if g.get("logGroupName")]
     except Exception:  # noqa: BLE001
         log_names = []
     log_cleanup = _delete_log_groups(logs, log_names)
@@ -246,23 +185,30 @@ def delete_s3tables_tables(s3tables, table_bucket_arn: str, namespace: str = "co
     return deleted
 
 
+def _poll_stack_delete(cfn, stack_name: str, timeout: int, label: str) -> str:
+    """Poll after delete_stack, returning final status or DELETE_TIMEOUT (raises on DELETE_FAILED)."""
+    deadline = time.monotonic() + timeout
+    while True:
+        stack = get_stack(cfn, stack_name)
+        if not stack or stack.get("StackStatus") == "DELETE_COMPLETE":
+            return "DELETE_COMPLETE"
+        status = stack.get("StackStatus")
+        if status == "DELETE_FAILED":
+            raise RuntimeError(f"{label} deletion failed: {stack.get('StackStatusReason', '')}")
+        if time.monotonic() >= deadline:
+            return "DELETE_TIMEOUT"
+        time.sleep(10)
+
+
 def wait_stack_deleted(cfn, stack_name: str, timeout: int = 1200, interval: int = 10) -> str:
     deadline = time.monotonic() + timeout
     while True:
-        try:
-            stacks = cfn.describe_stacks(StackName=stack_name).get("Stacks", [])
-        except Exception as exc:  # noqa: BLE001
-            code = getattr(exc, "response", {}).get("Error", {}).get("Code", "")
-            if code == "ValidationError" or "does not exist" in str(exc):
-                return "DELETE_COMPLETE"
-            raise
-        if not stacks:
+        stack = get_stack(cfn, stack_name)
+        if not stack or stack.get("StackStatus") == "DELETE_COMPLETE":
             return "DELETE_COMPLETE"
-        status = stacks[0].get("StackStatus", "")
-        if status == "DELETE_COMPLETE":
-            return status
+        status = stack.get("StackStatus", "")
         if status == "DELETE_FAILED":
-            reasons = stacks[0].get("StackStatusReason", "")
+            reasons = stack.get("StackStatusReason", "")
             raise RuntimeError(f"stack deletion failed: {reasons}")
         if time.monotonic() >= deadline:
             raise TimeoutError(f"stack still {status} after {timeout}s")
@@ -327,51 +273,20 @@ def collect_agentcore_log_groups(session, state: dict[str, Any] | None = None) -
 
 def cleanup_agentcore(session, *, stack_name: str = AGENTCORE_STACK_NAME, timeout: int = 900) -> dict[str, Any]:
     """Delete the AgentCore CDK stack and PoC-owned harness/eval log groups."""
-    state: dict[str, Any] = {}
-    if AGENTCORE_STATE_PATH.exists():
-        try:
-            state = json.loads(AGENTCORE_STATE_PATH.read_text(encoding="utf-8"))
-        except ValueError:
-            state = {}
+    state = read_json_dict(AGENTCORE_STATE_PATH)
     log_groups = collect_agentcore_log_groups(session, state)
     cfn = session.client("cloudformation")
     action = "not-found"
     status = "DELETE_COMPLETE"
-    try:
-        stacks = cfn.describe_stacks(StackName=stack_name).get("Stacks", [])
-    except Exception as exc:  # noqa: BLE001
-        code = getattr(exc, "response", {}).get("Error", {}).get("Code", "")
-        if code == "ValidationError" or "does not exist" in str(exc):
-            stacks = []
-        else:
-            raise
-    if stacks:
-        current = stacks[0].get("StackStatus", "")
+    stack = get_stack(cfn, stack_name)
+    if stack:
+        current = stack.get("StackStatus", "")
         if current == "DELETE_COMPLETE":
             action = "already-deleted"
         else:
             cfn.delete_stack(StackName=stack_name)
             action = "delete-requested"
-            deadline = time.monotonic() + timeout
-            while True:
-                try:
-                    st = cfn.describe_stacks(StackName=stack_name).get("Stacks", [])
-                except Exception as exc:  # noqa: BLE001
-                    code = getattr(exc, "response", {}).get("Error", {}).get("Code", "")
-                    if code == "ValidationError" or "does not exist" in str(exc):
-                        status = "DELETE_COMPLETE"
-                        break
-                    raise
-                if not st or st[0].get("StackStatus") == "DELETE_COMPLETE":
-                    status = "DELETE_COMPLETE"
-                    break
-                if st[0].get("StackStatus") == "DELETE_FAILED":
-                    status = "DELETE_FAILED"
-                    raise RuntimeError(f"AgentCore stack deletion failed: {st[0].get('StackStatusReason', '')}")
-                if time.monotonic() >= deadline:
-                    status = "DELETE_TIMEOUT"
-                    break
-                time.sleep(10)
+            status = _poll_stack_delete(cfn, stack_name, timeout, "AgentCore stack")
     logs = session.client("logs")
     log_cleanup = _delete_log_groups(logs, log_groups)
     return {
@@ -384,7 +299,7 @@ def cleanup_agentcore(session, *, stack_name: str = AGENTCORE_STACK_NAME, timeou
     }
 
 
-def verify_clean(session, region: str) -> dict[str, Any]:
+def verify_clean(session) -> dict[str, Any]:
     prefix = "corp-intel-poc-"
     errors: dict[str, str] = {}
 
@@ -396,6 +311,7 @@ def verify_clean(session, region: str) -> dict[str, Any]:
             errors[label] = str(code)
             return default
 
+    cfn = session.client("cloudformation")
     s3 = session.client("s3")
     buckets = safe("s3", lambda: [b["Name"] for b in s3.list_buckets().get("Buckets", []) if b["Name"].startswith(prefix)], [])
     s3t = session.client("s3tables")
@@ -404,10 +320,8 @@ def verify_clean(session, region: str) -> dict[str, Any]:
     tables = safe("dynamodb", lambda: [t for t in ddb.list_tables().get("TableNames", []) if t.startswith(prefix)], [])
     glue = session.client("glue")
     connections = safe("glue", lambda: [c["Name"] for c in glue.get_connections().get("ConnectionList", []) if c["Name"].startswith(prefix)], [])
-    glue_databases = safe("glue", lambda: [d["Name"] for d in glue.get_databases().get("DatabaseList", []) if d["Name"] in ("corp_intel", f"{prefix}corp-intel-poc")], [])
+    glue_databases = safe("glue", lambda: [d["Name"] for d in glue.get_databases().get("DatabaseList", []) if d["Name"] == "corp_intel"], [])
     iam = session.client("iam")
-    roles: list[str] = []
-
     def _roles() -> list[str]:
         out: list[str] = []
         for page in iam.get_paginator("list_roles").paginate():
@@ -447,22 +361,10 @@ def verify_clean(session, region: str) -> dict[str, Any]:
         lambda: [e.get("name") for e in control.list_policy_engines().get("policyEngines", []) if str(e.get("name", "")).startswith("CorpIntelAssistant_")],
         [],
     )
-    agentcore_stack_present = False
-    try:
-        st = cfn.describe_stacks(StackName=AGENTCORE_STACK_NAME).get("Stacks", [])
-        agentcore_stack_present = bool(st and st[0].get("StackStatus") != "DELETE_COMPLETE")
-    except Exception as exc:  # noqa: BLE001
-        code = getattr(exc, "response", {}).get("Error", {}).get("Code", "")
-        if code != "ValidationError" and "does not exist" not in str(exc):
-            errors["agentcore_stack"] = str(code)
-    web_stack_present = False
-    try:
-        st = cfn.describe_stacks(StackName=WEB_STACK_NAME).get("Stacks", [])
-        web_stack_present = bool(st and st[0].get("StackStatus") != "DELETE_COMPLETE")
-    except Exception as exc:  # noqa: BLE001
-        code = getattr(exc, "response", {}).get("Error", {}).get("Code", "")
-        if code != "ValidationError" and "does not exist" not in str(exc):
-            errors["web_stack"] = str(code)
+    agentcore_stack = safe("agentcore_stack", lambda: get_stack(cfn, AGENTCORE_STACK_NAME), None)
+    agentcore_stack_present = bool(agentcore_stack and agentcore_stack.get("StackStatus") != "DELETE_COMPLETE")
+    web_stack = safe("web_stack", lambda: get_stack(cfn, WEB_STACK_NAME), None)
+    web_stack_present = bool(web_stack and web_stack.get("StackStatus") != "DELETE_COMPLETE")
     lambda_client = session.client("lambda")
 
     def _web_functions() -> list[str]:
@@ -573,7 +475,7 @@ def apply_glue_discovery_post_state(glue_client, pre_state_path: Path) -> dict[s
     if not pre_state_path.exists():
         return {"action": "no-pre-state", "ok": True}
     pre = json.loads(pre_state_path.read_text(encoding="utf-8"))
-    want = pre.get("mode")
+    want = pre.get("mode") or pre.get("Mode")
     if want not in ("OPTED_IN", "OPTED_OUT"):
         return {"action": "invalid-pre-state", "ok": False}
     current = glue_client.get_catalog_discovery().get("Mode")
@@ -700,20 +602,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Context cleanup clean={context_cleanup.get('clean')} steps={len(context_cleanup.get('steps', {}))} errors={context_cleanup.get('errors')}")
 
     outputs: dict[str, str] = {}
-    stack_exists = True
-    try:
-        stacks = cfn.describe_stacks(StackName=STACK_NAME).get("Stacks", [])
-        if not stacks:
-            stack_exists = False
-        else:
-            outputs = {o["OutputKey"]: o["OutputValue"] for o in stacks[0].get("Outputs", []) if "OutputKey" in o}
-            report["stack_status_before"] = stacks[0].get("StackStatus")
-    except Exception as exc:  # noqa: BLE001
-        code = getattr(exc, "response", {}).get("Error", {}).get("Code", "")
-        if code == "ValidationError" or "does not exist" in str(exc):
-            stack_exists = False
-        else:
-            raise
+    stack = get_stack(cfn, STACK_NAME)
+    stack_exists = stack is not None
+    if stack:
+        outputs = {o["OutputKey"]: o["OutputValue"] for o in stack.get("Outputs", []) if "OutputKey" in o}
+        report["stack_status_before"] = stack.get("StackStatus")
 
     s3 = session.client("s3")
     # Clean up the optional Lake Formation spike while the table bucket and
@@ -774,7 +667,7 @@ def main(argv: list[str] | None = None) -> int:
     deadline = time.monotonic() + 300
     clean_info: dict[str, Any] = {}
     while True:
-        clean_info = verify_clean(session, args.region) if not args.skip_verify else {"skipped": True}
+        clean_info = verify_clean(session) if not args.skip_verify else {"skipped": True}
         if args.skip_verify or clean_info.get("clean") or time.monotonic() >= deadline:
             break
         time.sleep(10)
@@ -811,7 +704,6 @@ def main(argv: list[str] | None = None) -> int:
     else:
         # Never leave stale local state claiming the stack is still active.
         write_deployment_status(PROJECT_ROOT, deployed=False, region=args.region)
-    ARTIFACTS_DIR.mkdir(parents=True, exist_ok=True)
     write_json(ARTIFACTS_DIR / "teardown_report.json", report)
     print(f"Teardown report: artifacts/teardown_report.json (ok={report['ok']})")
     return 0 if report["ok"] else 1

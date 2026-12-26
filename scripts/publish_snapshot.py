@@ -17,13 +17,12 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import re
 from pathlib import Path
 from typing import Any
 
 import pyarrow.parquet as pq
 
-from aws_state import STACK_NAME, fetch_and_save_stack_outputs, load_stack_outputs, require_outputs
+from aws_state import STACK_NAME, fetch_and_save_stack_outputs, require_outputs
 from build_kb_docs import build_kb_docs
 from common import (
     PROJECT_ROOT,
@@ -38,8 +37,6 @@ from common import (
 from manifest import load_manifest
 from plan_snapshot import PLAN_PATH
 from validate_data import validate_all
-
-RAW_DIR = PROJECT_ROOT / "data" / "raw"
 CURATED_DIR = PROJECT_ROOT / "data" / "curated"
 KB_DIR = PROJECT_ROOT / "data" / "kb"
 SYNTHETIC_DIR = PROJECT_ROOT / "data" / "synthetic" / "restricted"

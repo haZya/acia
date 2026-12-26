@@ -29,7 +29,6 @@ from common import (
     load_config,
     make_boto3_session,
     redact_aws_text,
-    resolve_aws_profile,
     utc_now,
     write_json,
 )

@@ -22,7 +22,6 @@ or stored in reports; untracked state lives in artifacts/identity/lf-state.json.
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
 from typing import Any, Callable
 
@@ -31,10 +30,11 @@ from common import (
     PROJECT_ROOT,
     load_acl_roles,
     make_boto3_session,
+    read_json_dict,
     redact_aws_text,
+    save_json_state,
     scrub_emails,
     utc_now,
-    write_json,
 )
 from context_provision import (
     S3TABLES_GLUE_CATALOG_NAME,
@@ -70,19 +70,11 @@ def _say(log: Callable[[str], None] | None, msg: str) -> None:
 
 
 def load_lf_state(path: Path = LF_STATE_PATH) -> dict[str, Any]:
-    p = Path(path)
-    if not p.exists():
-        return {}
-    try:
-        data = json.loads(p.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return {}
-    return data if isinstance(data, dict) else {}
+    return read_json_dict(path)
 
 
 def save_lf_state(state: dict[str, Any], path: Path = LF_STATE_PATH) -> Path:
-    state["updated_at"] = utc_now()
-    return write_json(Path(path), state)
+    return save_json_state(state, path)
 
 
 # ---------------------------------------------------------------------------

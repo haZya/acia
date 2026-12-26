@@ -159,7 +159,6 @@ def main(argv: list[str] | None = None) -> int:
     if args.expect_mode and current_mode != args.expect_mode:
         report["ok"] = False
         report["error"] = f"gateway mode is {current_mode}, expected {args.expect_mode}"
-        IDENTITY_ARTIFACTS.mkdir(parents=True, exist_ok=True)
         write_json(IDENTITY_ARTIFACTS / "policy_enforcement.json", report)
         print(f"policy_verify: gateway mode is {current_mode}, expected {args.expect_mode}")
         return 1
@@ -209,7 +208,6 @@ def main(argv: list[str] | None = None) -> int:
             session.client("cloudwatch"), str(engine_id or ""), str(engine_name or "")
         )
     report["ok"] = bool(evidence["ok"])
-    IDENTITY_ARTIFACTS.mkdir(parents=True, exist_ok=True)
     sanitized = json.loads(redact_aws_text(json.dumps(report, default=str)))
     write_json(IDENTITY_ARTIFACTS / "policy_enforcement.json", sanitized)
     print(

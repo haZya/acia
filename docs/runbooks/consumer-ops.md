@@ -49,13 +49,16 @@ make down                              # full teardown incl. optional hosted UI;
 ENABLE_HOSTED_UI=true make up          # optional hosted public-corpus demo UI included in rebuild
 ```
 
-- `make up` is the reproducible rebuild path from local snapshot/config/scripts. A fresh
-  rebuild typically takes about 30-40 minutes (two-step CDK deploy because the restricted KB
-  data source validates the ACL object at creation time, KB sync, Context extraction,
-  AgentCore deploy + policy provisioning; hosted UI adds a few minutes). It writes
-  `artifacts/up_report.json`. Flags: `scripts/up.py --skip-agentcore` skips the AgentCore
-  deploy; `--skip-context`, `--skip-identity`, `--skip-publish` and `--skip-sync` allow
-  targeted repairs.
+- `make up` is the reproducible rebuild path from local snapshot/config/scripts. Before the
+  first rebuild, run `make preflight` and enable Glue Data Catalog auto-discovery with
+  approval (see
+  [data-foundation.md](data-foundation.md#3-deploy-and-operate-explicit-approval-required)).
+  A fresh rebuild typically takes about 30-40 minutes (two-step CDK deploy because the
+  restricted KB data source validates the ACL object at creation time, KB sync, Context
+  extraction, AgentCore deploy + policy provisioning; hosted UI adds a few minutes). It
+  writes `artifacts/up_report.json`. Flags: `scripts/up.py --skip-agentcore` skips the
+  AgentCore deploy; `--skip-context`, `--skip-identity`, `--skip-publish` and `--skip-sync`
+  allow targeted repairs.
 - `make down` deletes optional `PocWebStack`, Gateway policies and the AgentCore stack,
   Context resources, empties versioned buckets, drops Iceberg tables, destroys
   `PocDataStack`, removes the project-created Glue federated catalog, restores Glue catalog

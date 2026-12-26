@@ -12,10 +12,9 @@ import os
 import re
 import time
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Iterable
-from urllib.parse import urlparse
+from typing import Any, Callable, Iterable
 
 import requests
 import yaml
@@ -36,10 +35,6 @@ _SECRET_PATTERNS = (
 # ---------------------------------------------------------------------------
 def utc_now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def today_utc() -> date:
-    return datetime.now(timezone.utc).date()
 
 
 def sha256_bytes(data: bytes) -> str:
@@ -65,6 +60,43 @@ def write_json(path: Path, obj: Any, *, indent: int = 2) -> Path:
     tmp.write_text(json.dumps(obj, indent=indent, ensure_ascii=False) + "\n", encoding="utf-8")
     tmp.replace(path)
     return path
+
+
+def read_json_dict(path: Path) -> dict[str, Any]:
+    """Read a JSON object file, returning {} when missing, unreadable or not an object."""
+    path = Path(path)
+    if not path.exists():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def save_json_state(state: dict[str, Any], path: Path) -> Path:
+    """Set updated_at in place and write the state dict atomically."""
+    state["updated_at"] = utc_now()
+    return write_json(Path(path), state)
+
+
+def list_all(fn: Callable[..., Any], key: str, **kwargs: Any) -> list[Any]:
+    """Call a paginated AWS list operation using lowercase nextToken pagination."""
+    items: list[Any] = []
+    token = None
+    while True:
+        kw = dict(kwargs)
+        if token:
+            kw["nextToken"] = token
+        resp = fn(**kw)
+        items.extend(resp.get(key, []) or [])
+        token = resp.get("nextToken")
+        if not token:
+            return items
+
+
+def err_code(exc: Exception) -> str:
+    return str(getattr(exc, "response", {}).get("Error", {}).get("Code") or type(exc).__name__)
 
 
 def write_text(path: Path, text: str) -> Path:
@@ -102,14 +134,7 @@ def read_deployment_status(root: Path = PROJECT_ROOT) -> dict[str, Any]:
     Missing marker (legacy artifacts) returns an empty dict; callers fall back
     to inspecting artifacts/agentcore-state.json.
     """
-    path = Path(root) / DEPLOYMENT_STATUS_REL
-    if not path.exists():
-        return {}
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except ValueError:
-        return {}
-    return data if isinstance(data, dict) else {}
+    return read_json_dict(Path(root) / DEPLOYMENT_STATUS_REL)
 
 
 def write_deployment_status(root: Path = PROJECT_ROOT, **updates: Any) -> dict[str, Any]:
@@ -252,16 +277,6 @@ def redact_aws_text(text: str) -> str:
     return scrub_secrets(text)
 
 
-def assert_no_real_emails(obj: Any, *, allow_examples: bool = False) -> None:
-    """Defensive check for objects about to be written to tracked/sanitized files."""
-    blob = json.dumps(obj) if not isinstance(obj, str) else obj
-    for match in re.finditer(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", blob):
-        email = match.group(0)
-        if allow_examples and is_example_email(email):
-            continue
-        raise ValueError(f"refusing to write object containing an email address ({email[:1]}...)")
-
-
 # ---------------------------------------------------------------------------
 # HTTP with rate limiting and retries
 # ---------------------------------------------------------------------------
@@ -288,14 +303,6 @@ class HttpResult:
     content_type: str
     retrieved_at: str
 
-    @property
-    def text(self) -> str:
-        return self.content.decode("utf-8", errors="replace")
-
-    @property
-    def sha256(self) -> str:
-        return sha256_bytes(self.content)
-
 
 class PoliteHttpClient:
     """Small requests wrapper: rate limit, descriptive UA, retry/backoff."""
@@ -316,7 +323,6 @@ class PoliteHttpClient:
         self.retry_attempts = max(1, int(retry_attempts))
         self.backoff_seconds = float(backoff_seconds)
         self.timeout = timeout
-        self.request_log: list[dict[str, Any]] = []
 
     def get(self, url: str, *, allow_status: Iterable[int] = (200,)) -> HttpResult:
         allow = set(allow_status)
@@ -327,12 +333,10 @@ class PoliteHttpClient:
                 resp = self.session.get(url, timeout=self.timeout)
             except requests.RequestException as exc:  # network error -> retry
                 last_exc = exc
-                self.request_log.append({"url": url, "attempt": attempt, "error": type(exc).__name__})
                 if attempt < self.retry_attempts:
                     time.sleep(self.backoff_seconds * (2 ** (attempt - 1)))
                     continue
                 raise
-            self.request_log.append({"url": url, "attempt": attempt, "status": resp.status_code})
             if resp.status_code in allow:
                 return HttpResult(
                     url=url,
@@ -365,19 +369,6 @@ class PoliteHttpClient:
 # ---------------------------------------------------------------------------
 # Misc parsing helpers
 # ---------------------------------------------------------------------------
-def accession_no_dashes(accession: str) -> str:
-    return accession.replace("-", "")
-
-
-def sec_archive_url(cik: str, accession: str, filename: str) -> str:
-    return f"https://www.sec.gov/Archives/edgar/data/{int(cik)}/{accession_no_dashes(accession)}/{filename}"
-
-
-def slugify(text: str, max_len: int = 80) -> str:
-    slug = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
-    return slug[:max_len].rstrip("-")
-
-
 def kb_slug(slug: str, max_len: int = 72) -> str:
     """Shorten long URL slugs deterministically for KB document filenames."""
     if len(slug) <= max_len:
@@ -390,17 +381,3 @@ def kb_slug(slug: str, max_len: int = 72) -> str:
 def kb_doc_id_for_press(*, source_system: str, published_date: str, slug: str) -> str:
     kind = "press" if source_system == "PRESS" else "news"
     return f"public/{kind}/{published_date[:4]}/{published_date}_{kb_slug(slug)}.md"
-
-
-def url_section(url: str) -> str:
-    parsed = urlparse(url)
-    parts = [p for p in parsed.path.split("/") if p]
-    return parts[0] if parts else ""
-
-
-def parse_iso_date(value: str) -> date:
-    return date.fromisoformat(value)
-
-
-def ensure_utc_now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")

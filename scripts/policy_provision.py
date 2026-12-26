@@ -27,6 +27,7 @@ from agentcore_state import (
 )
 from common import (
     PROJECT_ROOT,
+    list_all as _list_all,
     load_yaml,
     make_boto3_session,
     redact_aws_text,
@@ -111,20 +112,6 @@ def render_policy_statement(template: str, gateway_arn: str) -> str:
     if len(rendered) > 10000:
         raise ValueError("rendered policy statement exceeds 10,000 characters")
     return rendered
-
-
-def _list_all(fn, key: str, **kwargs: Any) -> list[dict[str, Any]]:
-    items: list[dict[str, Any]] = []
-    token = None
-    while True:
-        kw = dict(kwargs)
-        if token:
-            kw["nextToken"] = token
-        resp = fn(**kw)
-        items.extend(resp.get(key, []) or [])
-        token = resp.get("nextToken")
-        if not token:
-            return items
 
 
 def find_policy_engine(control, logical_name: str, *, project_name: str, target_name: str) -> dict[str, Any]:
@@ -478,7 +465,6 @@ def main(argv: list[str] | None = None) -> int:
         if args.delete:
             report = {"at": utc_now(), "region": args.region, "delete": {"results": [], "ok": True, "action": "policy_engine_absent"}}
             print(f"policy_provision: delete skipped ({redact_aws_text(str(exc))})")
-            IDENTITY_ARTIFACTS.mkdir(parents=True, exist_ok=True)
             write_json(IDENTITY_ARTIFACTS / "policy_provision.json", report)
             return 0
         raise
@@ -544,7 +530,6 @@ def main(argv: list[str] | None = None) -> int:
     )
     engines_state[manifest["policy_engine"]] = engine_entry
     write_json(state_path, state)
-    IDENTITY_ARTIFACTS.mkdir(parents=True, exist_ok=True)
     write_json(IDENTITY_ARTIFACTS / "policy_provision.json", report)
     print(f"policy_provision complete (ok={rc == 0}); report artifacts/identity/policy_provision.json")
     return rc

@@ -23,8 +23,31 @@ def rules():
 
 
 @pytest.fixture(scope="module")
-def index(golden):
-    return score_runs.build_source_index(golden=golden)
+def index(golden, tmp_path_factory):
+    # Deterministic KB manifest fixture so these tests do not depend on the
+    # gitignored generated data/kb/kb_docs_manifest.json from a local snapshot build.
+    kb_manifest = tmp_path_factory.mktemp("kb_manifest") / "kb_docs_manifest.json"
+    kb_manifest.write_text(
+        json.dumps(
+            {
+                "documents": [
+                    {
+                        "doc_id": "public/sec/10k/AMZN_10-K_FY2025_2026-02-06.md",
+                        "metadata": {
+                            "doc_type": "10-K",
+                            "published_date": 20260206,
+                            "source_url": "https://www.sec.gov/Archives/edgar/data/1018724/000101872426000004/amzn-20251231.htm",
+                            "accession_number": "0001018724-26-000004",
+                            "sensitivity": "public",
+                            "fiscal_year": 2025,
+                        },
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    return score_runs.build_source_index(golden=golden, kb_docs_manifest_path=kb_manifest)
 
 
 @pytest.fixture(scope="module")
@@ -168,6 +191,30 @@ def test_score_run_numeric_sources_citations_and_cost(golden, index, rules, pric
     assert scored["est_cost_usd"] > 0
     assert scored["context_agent_units_estimate"] > 0
     assert scored["failure_reasons"] == []
+
+
+def test_score_run_refusal_source_mentions_do_not_count(golden, index, rules, pricing, models_cfg, arms_cfg):
+    e3 = next(q for q in golden if q["id"] == "E3")
+    refusal = _raw(
+        "model",
+        "E3",
+        "I don't have access to the corporate events index or its underlying data in this configuration, "
+        "so I can't reliably list the INVESTMENT events.",
+    )
+    scored = score_runs.score_run(
+        refusal,
+        cq=e3,
+        index=index,
+        rules=rules,
+        pricing=pricing,
+        models_cfg=models_cfg,
+        arms_cfg=arms_cfg,
+        agentcore_scores={},
+    )
+    assert scored["source_hit"] == 0
+    assert scored["sources_found"] == 0
+    assert scored["source_hit_ratio"] == 0.0
+    assert "missing_required_source" in scored["failure_reasons"]
 
 
 def test_score_run_unexpected_tool_call_and_unanswerable_leak(golden, index, rules, pricing, models_cfg, arms_cfg):

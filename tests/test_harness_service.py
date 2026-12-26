@@ -74,7 +74,7 @@ def test_parse_stream_full_preserves_long_tool_results_and_links_tool_name():
         {"messageStop": {"stopReason": "end_turn"}},
         {"metadata": {"usage": {"inputTokens": 10, "outputTokens": 20, "totalTokens": 30}, "metrics": {"latencyMs": 100}}},
     ]
-    parsed = svc.parse_stream_full(iter(events), 0.0)
+    parsed = svc.parse_stream_full(iter(events))
     assert parsed["completed"] is True
     assert parsed["text"] == "FY2025 net sales were $716.924 billion."
     assert parsed["tool_calls"][0]["input"] == {"retrievalQuery": {"text": "net sales"}}
@@ -91,12 +91,12 @@ def test_parse_stream_full_timeout_runtime_error_and_cap():
         {"contentBlockStart": {"contentBlockIndex": 1, "start": {"toolResult": {"toolUseId": "t1", "content": [{"text": "a" * 100}]}}}},
         {"messageStop": {"stopReason": "max_iterations_exceeded"}},
     ]
-    parsed = svc.parse_stream_full(iter(events), 0.0, max_tool_result_chars=20)
+    parsed = svc.parse_stream_full(iter(events), max_tool_result_chars=20)
     assert parsed["timed_out"] is True
     assert parsed["completed"] is False
     assert parsed["tool_results"][0]["content"] == "a" * 20
 
-    err = svc.parse_stream_full(iter([{"runtimeClientError": {"message": "boom"}}]), 0.0)
+    err = svc.parse_stream_full(iter([{"runtimeClientError": {"message": "boom"}}]))
     assert err["completed"] is False
     assert err["runtime_errors"][0]["kind"] == "runtimeClientError"
 

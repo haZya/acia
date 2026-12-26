@@ -268,8 +268,6 @@ def apply_off(
         steps.append(f"delete Logs resource policy {POLICY_NAME} (created by PoC)")
     if owned_groups:
         steps.append("delete PoC-created log groups: " + ", ".join(owned_groups))
-    if not steps:
-        steps.append("nothing to clean up")
 
     if not apply:
         print("tracing-off: DRY RUN — would " + "; ".join(steps) + ".")

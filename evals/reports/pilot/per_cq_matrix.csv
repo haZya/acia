@@ -16,7 +16,7 @@ C2,unstructured_narrative,True,kb,1,1,1.0,1.0,1.0,,1.0,1.0,,0.0,5.0,21812.0,0.05
 C2,unstructured_narrative,True,model,1,1,0.0,0.0,0.25,,1.0,0.0,,0.0,0.0,9040.0,0.0043,[]
 C4,unstructured_narrative,True,context,1,1,1.0,1.0,1.0,,1.0,1.0,,0.0,1.0,29578.0,0.1098,[]
 C4,unstructured_narrative,True,kb,1,1,1.0,1.0,1.0,,1.0,1.0,,0.0,9.0,22823.0,0.0824,[]
-C4,unstructured_narrative,True,model,1,1,0.0,0.0,1.0,,1.0,1.0,,0.0,0.0,17376.0,0.0154,[]
+C4,unstructured_narrative,True,model,1,1,0.0,0.0,1.0,,0.0,1.0,,0.0,0.0,17376.0,0.0154,"[""missing_required_source""]"
 D1,hybrid_cross_source,True,context,1,1,1.0,1.0,1.0,1.0,1.0,1.0,,0.0,3.0,61879.0,0.1703,[]
 D1,hybrid_cross_source,True,kb,1,1,1.0,1.0,1.0,0.0,0.0,1.0,,0.0,8.0,34634.0,0.0664,"[""missing_required_source"", ""numeric_mismatch""]"
 D1,hybrid_cross_source,True,model,1,1,0.0,0.0,1.0,0.0,0.0,1.0,,0.0,0.0,8425.0,0.0047,"[""missing_required_source"", ""numeric_mismatch""]"

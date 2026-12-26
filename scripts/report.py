@@ -291,7 +291,7 @@ def build_report(run_id: str, summary: dict[str, Any]) -> str:
         )
     rel = thresholds.get("reliable") or {}
     lines.append(
-        f"| Is it reliable? | Timeout/error rate <= 10% per arm | "
+        "| Is it reliable? | Timeout/error rate <= 10% per arm | "
         + ", ".join(f"{arm} {_pct(rate)}" for arm, rate in (rel.get("error_timeout_rate_by_arm") or {}).items())
         + f" | {_status(rel.get('threshold_met'))} |"
     )
@@ -407,7 +407,7 @@ def build_report(run_id: str, summary: dict[str, Any]) -> str:
         (((summary.get("headline") or {}).get(arm) or {}).get("all_attempts", {}) or {}).get("runs_total", 0) > 0
         for arm in arms
     ):
-        lines.append("- Harness vs Runtime fallback: no fallback trigger observed in this run (all arms produced runs, tool allowlists held, and traces/eval data were captured per the local gate evidence). Keep the managed Harness.")
+        lines.append("- Harness vs Runtime fallback: no fallback trigger observed from run outcomes and tool allowlists in this report (traces are not verified here). Keep the managed Harness.")
     else:
         lines.append("- Harness vs Runtime fallback: inspect the gate evidence for tool/allowlist/trace/evaluation failures before keeping the managed Harness.")
     lines.append("")

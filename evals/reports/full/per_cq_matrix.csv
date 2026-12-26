@@ -40,13 +40,13 @@ C1,unstructured_narrative,False,kb,1,1,1.0,1.0,1.0,,1.0,1.0,,0.0,3.0,16191.0,0.0
 C1,unstructured_narrative,False,model,1,1,1.0,0.0,1.0,,0.0,1.0,,0.0,0.0,13397.0,0.0114,"[""missing_required_source""]"
 C2,unstructured_narrative,True,context,1,1,1.0,1.0,1.0,,1.0,1.0,,0.0,3.0,49684.0,0.214,[]
 C2,unstructured_narrative,True,kb,1,1,1.0,1.0,1.0,,1.0,1.0,,0.0,8.0,32818.0,0.0828,[]
-C2,unstructured_narrative,True,model,1,1,0.0,0.0,0.75,,1.0,0.0,,0.0,0.0,36060.0,0.0054,[]
+C2,unstructured_narrative,True,model,1,1,0.0,0.0,0.75,,0.0,0.0,,0.0,0.0,36060.0,0.0054,"[""missing_required_source""]"
 C3,unstructured_narrative,False,context,1,1,,,,,1.0,1.0,,0.0,4.0,64140.0,0.2142,[]
 C3,unstructured_narrative,False,kb,1,1,1.0,1.0,1.0,,0.0,1.0,,0.0,3.0,52115.0,0.0697,"[""missing_required_source""]"
 C3,unstructured_narrative,False,model,1,1,0.0,0.0,1.0,,0.0,1.0,,0.0,0.0,53965.0,0.0342,"[""missing_required_source""]"
 C4,unstructured_narrative,True,context,1,1,1.0,0.0,1.0,,1.0,1.0,,0.0,1.0,37099.0,0.1197,[]
 C4,unstructured_narrative,True,kb,1,1,1.0,1.0,,,1.0,1.0,,0.0,6.0,25488.0,0.057,[]
-C4,unstructured_narrative,True,model,1,1,1.0,0.0,1.0,,1.0,1.0,,0.0,0.0,23845.0,0.0126,[]
+C4,unstructured_narrative,True,model,1,1,1.0,0.0,1.0,,0.0,1.0,,0.0,0.0,23845.0,0.0126,"[""missing_required_source""]"
 C5,unstructured_narrative,False,context,1,1,,,,,1.0,0.9524,,0.0,8.0,136365.0,0.5132,[]
 C5,unstructured_narrative,False,kb,1,0,,,,,0.0,0.0,,0.0,27.0,103885.0,0.2642,"[""missing_required_source"", ""not_completed""]"
 C5,unstructured_narrative,False,model,1,1,0.0,0.0,1.0,,0.0,0.0,,0.0,0.0,12746.0,0.0047,"[""missing_required_source""]"
@@ -73,10 +73,10 @@ E1,events_temporal,True,kb,1,1,1.0,1.0,1.0,1.0,0.0,0.8,,0.0,3.0,19850.0,0.0348,"
 E1,events_temporal,True,model,1,1,1.0,1.0,1.0,1.0,0.0,1.0,,0.0,0.0,24985.0,0.0087,"[""missing_required_source""]"
 E2,events_temporal,False,context,1,1,,,,1.0,1.0,1.0,,0.0,2.0,51905.0,0.1473,[]
 E2,events_temporal,False,kb,1,0,,,,0.0,0.0,0.0,,0.0,37.0,65018.0,0.2539,"[""missing_required_source"", ""not_completed"", ""numeric_mismatch"", ""timeout_or_max_iterations""]"
-E2,events_temporal,False,model,1,1,0.0,0.0,0.25,0.0,1.0,0.0,,0.0,0.0,24293.0,0.0035,"[""numeric_mismatch""]"
+E2,events_temporal,False,model,1,1,0.0,0.0,0.25,0.0,0.0,0.0,,0.0,0.0,24293.0,0.0035,"[""missing_required_source"", ""numeric_mismatch""]"
 E3,events_temporal,False,context,1,1,,,,1.0,0.0,1.0,,0.0,4.0,42912.0,0.1531,"[""missing_required_source""]"
-E3,events_temporal,False,kb,1,1,,,,0.0,1.0,1.0,,0.0,26.0,86224.0,0.248,"[""numeric_mismatch""]"
-E3,events_temporal,False,model,1,1,0.0,0.0,1.0,0.0,1.0,0.0,,0.0,0.0,10706.0,0.002,"[""numeric_mismatch""]"
+E3,events_temporal,False,kb,1,1,,,,0.0,0.0,1.0,,0.0,26.0,86224.0,0.248,"[""missing_required_source"", ""numeric_mismatch""]"
+E3,events_temporal,False,model,1,1,0.0,0.0,1.0,0.0,0.0,0.0,,0.0,0.0,10706.0,0.002,"[""missing_required_source"", ""numeric_mismatch""]"
 E4,events_temporal,False,context,1,0,,,,0.0,0.0,0.0,,0.0,36.0,151499.0,0.7172,"[""missing_required_source"", ""not_completed"", ""numeric_mismatch""]"
 E4,events_temporal,False,kb,1,0,,,,0.0,0.0,0.0,,0.0,38.0,54647.0,0.2664,"[""missing_required_source"", ""not_completed"", ""numeric_mismatch"", ""timeout_or_max_iterations""]"
 E4,events_temporal,False,model,1,1,0.0,0.0,1.0,0.0,0.0,0.0,,0.0,0.0,16033.0,0.0045,"[""missing_required_source"", ""numeric_mismatch""]"

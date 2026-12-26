@@ -40,15 +40,17 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import unquote
 
-import yaml
-
 from aws_state import load_stack_outputs
 from common import (
     PROJECT_ROOT,
+    err_code,
+    list_all as _list_all,
     load_yaml,
     make_boto3_session,
+    read_json_dict,
     redact_aws_text,
     resolve_aws_profile,
+    save_json_state,
     sha256_bytes,
     utc_now,
     write_json,
@@ -135,23 +137,15 @@ _RESERVED_TAG_RE = re.compile(
 # ---------------------------------------------------------------------------
 
 
-def now_iso() -> str:
-    return utc_now()
+now_iso = utc_now
 
 
 def load_state(path: Path = STATE_PATH) -> dict[str, Any]:
-    if not path.exists():
-        return {}
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return {}
-    return data if isinstance(data, dict) else {}
+    return read_json_dict(path)
 
 
 def save_state(state: dict[str, Any], path: Path = STATE_PATH) -> Path:
-    state["updated_at"] = now_iso()
-    return write_json(path, state)
+    return save_json_state(state, path)
 
 
 def save_context_ids(state: dict[str, Any], path: Path = IDS_PATH) -> None:
@@ -172,10 +166,6 @@ def save_context_ids(state: dict[str, Any], path: Path = IDS_PATH) -> None:
     write_json(path, ids)
 
 
-def err_code(exc: Exception) -> str:
-    return getattr(exc, "response", {}).get("Error", {}).get("Code", type(exc).__name__)
-
-
 def err_message(exc: Exception) -> str:
     return redact_aws_text(str(exc)[:600])
 
@@ -185,21 +175,6 @@ def is_not_found(exc: Exception) -> bool:
     return code in ("ResourceNotFoundException", "NotFoundException", "NoSuchEntity", "ValidationException") and (
         code != "ValidationException" or "not found" in str(exc).lower() or "does not exist" in str(exc).lower()
     )
-
-
-def _list_all(fn: Callable[..., Any], key: str, **kwargs: Any) -> list[dict[str, Any]]:
-    items: list[dict[str, Any]] = []
-    token: str | None = None
-    while True:
-        kw = dict(kwargs)
-        if token:
-            kw["nextToken"] = token
-        resp = fn(**kw)
-        items.extend(resp.get(key, []) or [])
-        token = resp.get("nextToken")
-        if not token:
-            break
-    return items
 
 
 def poll_until(
@@ -679,8 +654,6 @@ def analyze_grounding_proposal(
     for link in result["table_links"]:
         if link.get("table") and result["table"] is None:
             result["table"] = table = link["table"]
-    table = result["table"]
-    result["table"] = table
     allowed = allowlist.get("tables", {}).get(table or "", {})
     allowed_classes = set(allowed.get("allowed_classes", []))
     allowed_columns: dict[str, str] = allowed.get("columns", {}) or {}
@@ -782,6 +755,7 @@ class ContextProvisioner:
         apply: bool = False,
         sleep: Callable[[float], None] = time.sleep,
         poll_interval: float = 8.0,
+        grounding_poll_interval: float | None = None,
         grounding_timeout: float = 900.0,
         grounding_quiet_rounds: int = 4,
         task_timeout: float = 600.0,
@@ -808,6 +782,7 @@ class ContextProvisioner:
         self.apply = apply
         self.sleep = sleep
         self.poll_interval = poll_interval
+        self.grounding_poll_interval = poll_interval if grounding_poll_interval is None else grounding_poll_interval
         self.grounding_timeout = grounding_timeout
         self.grounding_quiet_rounds = grounding_quiet_rounds
         self.task_timeout = task_timeout
@@ -1099,19 +1074,16 @@ class ContextProvisioner:
         by_name = {c.get("name"): c for c in connections}
         conn_ids: dict[str, str] = {}
         for key, name in CONNECTION_NAMES.items():
-            entry = (self.state.get("connections") or {}).get(key) or {}
-            conn_id = entry.get("id")
-            if not conn_id or name not in by_name:
-                found = by_name.get(name)
-                if not found:
-                    raise RuntimeError(f"connection {name} not found; run --stage connections first")
-                conn_id = found["id"]
-                self.state.setdefault("connections", {})[key] = {
-                    "id": conn_id,
-                    "arn": found.get("arn"),
-                    "name": name,
-                    "status": found.get("status"),
-                }
+            found = by_name.get(name)
+            if not found:
+                raise RuntimeError(f"connection {name} not found; run --stage connections first")
+            conn_id = found["id"]
+            self.state.setdefault("connections", {})[key] = {
+                "id": conn_id,
+                "arn": found.get("arn"),
+                "name": name,
+                "status": found.get("status"),
+            }
             conn_ids[key] = conn_id
         return {"ontology_id": ontology["id"], "connections": conn_ids}
 
@@ -1492,7 +1464,7 @@ class ContextProvisioner:
             pending = [p for p in self._list_pending_proposals(ac_id) if p.get("generatedBy") == "ONTOLOGY_GROUNDING"]
             if pending or time.monotonic() >= deadline:
                 break
-            self.sleep(self.poll_interval)
+            self.sleep(self.grounding_poll_interval)
         allowlist = self._load_allowlist()
         details: list[dict[str, Any]] = []
         for proposal in pending:
@@ -1536,6 +1508,12 @@ class ContextProvisioner:
     def stage_grounding(self, *, inspect_only: bool = False) -> dict[str, Any]:
         stage = "grounding"
         ac_id = (self.state.get("agent_context") or {}).get("id")
+        if inspect_only:
+            if not ac_id:
+                raise RuntimeError("agent context is not provisioned; run --stage agent-context first")
+            details = self._inspect_pending(ac_id, wait_for_any=True)
+            self.log(stage, f"inspect-only: pending grounding proposals={len(details)} -> {self.proposals_artifact.name}")
+            return {"inspect_only": True, "pending": len(details)}
         if not self.apply:
             self._require_apply(stage, [
                 "ensure custom ontology imported (StartTask importOntology if needed), poll ONTOLOGY_GROUNDING proposals, accept allowlisted links (dropping non-allowlisted column links) and reject the rest"
@@ -1544,14 +1522,8 @@ class ContextProvisioner:
         if not ac_id:
             raise RuntimeError("agent context is not provisioned; run --stage agent-context first")
 
-        if not inspect_only:
-            import_info = self._ensure_ontology_import()
-            self.log(stage, f"ontology import task status={import_info.get('status')} reason={import_info.get('statusReasonCode')}")
-
-        if inspect_only:
-            details = self._inspect_pending(ac_id, wait_for_any=True)
-            self.log(stage, f"inspect-only: pending grounding proposals={len(details)} -> {self.proposals_artifact.name}")
-            return {"inspect_only": True, "pending": len(details)}
+        import_info = self._ensure_ontology_import()
+        self.log(stage, f"ontology import task status={import_info.get('status')} reason={import_info.get('statusReasonCode')}")
 
         allowlist = self._load_allowlist()
         grounding_state = self.state.setdefault("grounding", {})
@@ -1575,7 +1547,7 @@ class ContextProvisioner:
                     break
                 if time.monotonic() >= deadline:
                     break
-                self.sleep(self.poll_interval)
+                self.sleep(self.grounding_poll_interval)
                 continue
             quiet_rounds = 0
             for item in grounding_pending:
@@ -1936,8 +1908,6 @@ class ContextProvisioner:
             return self.stage_curation_policy()
         if stage == "instructions":
             return self.stage_instructions()
-        if stage == "status":
-            return self.state
         if stage == "all":
             out = {
                 "ontology": self.stage_ontology(),
@@ -1965,9 +1935,6 @@ def _wait_gone(label: str, fn: Callable[[], Any], timeout: float, interval: floa
             fn()
         except Exception as exc:  # noqa: BLE001
             if is_not_found(exc):
-                return True
-            code = err_code(exc)
-            if code in ("ResourceNotFoundException", "NotFoundException"):
                 return True
         if time.monotonic() >= deadline:
             return False
@@ -2193,6 +2160,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--state-path", default=str(STATE_PATH))
     parser.add_argument("--outputs-path", default=None, help="stack outputs JSON (default: artifacts/stack-outputs.json)")
     args = parser.parse_args(argv)
+    if args.import_only and args.inspect_only:
+        parser.error("--import-only and --inspect-only are mutually exclusive")
+    if (args.import_only or args.inspect_only) and args.stage != "grounding":
+        parser.error("--import-only and --inspect-only require --stage grounding")
 
     state_path = Path(args.state_path)
     if args.stage == "status":
@@ -2208,17 +2179,32 @@ def main(argv: list[str] | None = None) -> int:
         os.environ["AWS_DEFAULT_REGION"] = args.region
 
     try:
-        if args.outputs_path:
-            from aws_state import load_stack_outputs as _load
-
-            outputs = _load(Path(args.outputs_path))
-        else:
-            outputs = load_stack_outputs()
+        outputs = load_stack_outputs(Path(args.outputs_path)) if args.outputs_path else load_stack_outputs()
     except FileNotFoundError:
         if apply:
             print("context_provision: missing artifacts/stack-outputs.json; deploy the data stack and export outputs first", file=sys.stderr)
             return 2
         outputs = {}
+
+    if args.inspect_only and not apply and not args.dry_run:
+        # Read-only List/Get inspection; writes only untracked local proposals JSON.
+        _, client = make_context_client(args.region, args.profile)
+        provisioner = ContextProvisioner(
+            client,
+            region=args.region,
+            outputs=outputs,
+            state_path=state_path,
+            apply=False,
+            grounding_timeout=args.grounding_timeout,
+            grounding_poll_interval=args.grounding_poll,
+        )
+        try:
+            result = provisioner.stage_grounding(inspect_only=True)
+        except Exception as exc:  # noqa: BLE001
+            print(f"context_provision inspect failed: {redact_aws_text(str(exc)[:800])}", file=sys.stderr)
+            return 1
+        print(redact_aws_text(f"context_provision inspect-only pending={result['pending']} -> {provisioner.proposals_artifact}"))
+        return 0
 
     if not apply:
         # Dry run never requires live credentials; connection specs show what would be created.
@@ -2242,18 +2228,17 @@ def main(argv: list[str] | None = None) -> int:
                 "  trusted identity sources: "
                 + ("configured (value hidden)" if offline_arn else "auto-discover via sso-admin ListInstances at --apply (if available)")
             )
-        print("  validation (local): ontology TTL, retrieval instructions length/rules, query examples render; run pytest + scripts/context_provision.py --apply after approval")
+        print("  local validation and provisioning run only with --apply after approval (see pytest for offline checks)")
         return 0
 
-    if args.stage in ("grounding", "customization", "instructions") or args.stage == "all":
-        # local validation before any AWS mutation
-        if args.stage in ("instructions", "all"):
-            validate_retrieval_instructions(RETRIEVAL_INSTRUCTIONS_PATH.read_text(encoding="utf-8").strip())
+    # local validation before any AWS mutation
+    if args.stage in ("instructions", "all"):
+        validate_retrieval_instructions(RETRIEVAL_INSTRUCTIONS_PATH.read_text(encoding="utf-8").strip())
 
-    _, client = make_context_client(args.region, args.profile)
+    session, client = make_context_client(args.region, args.profile)
     glue_client = None
     if args.stage in ("connections", "all"):
-        glue_client = make_boto3_session(args.region, args.profile).client("glue")
+        glue_client = session.client("glue")
     trusted_identity_store_arn = None
     if args.stage in ("agent-context", "all"):
         if args.identity_store_arn:
@@ -2278,6 +2263,7 @@ def main(argv: list[str] | None = None) -> int:
         grounding_timeout=args.grounding_timeout,
         grounding_quiet_rounds=args.grounding_quiet_rounds,
         poll_interval=args.grounding_poll if args.stage == "grounding" else 8.0,
+        grounding_poll_interval=args.grounding_poll,
         s3tables_scope_mode=args.s3tables_scope,
         hold_direct_changes=args.hold_direct_changes,
         reload_ontology=args.reload_ontology,
@@ -2287,11 +2273,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     try:
         if args.stage == "grounding" and args.import_only:
-            out = provisioner.stage_grounding_import()
+            provisioner.stage_grounding_import()
         elif args.stage == "grounding" and args.inspect_only:
-            out = provisioner.stage_grounding(inspect_only=True)
+            provisioner.stage_grounding(inspect_only=True)
         else:
-            out = provisioner.run(args.stage)
+            provisioner.run(args.stage)
     except Exception as exc:  # noqa: BLE001
         print(f"context_provision failed: {redact_aws_text(str(exc)[:800])}", file=sys.stderr)
         return 1

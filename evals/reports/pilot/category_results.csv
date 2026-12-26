@@ -39,5 +39,5 @@ unstructured_narrative,context,all_attempts,2,2,1.0,1.0,1.0,1.0,0.83,,1.0,1.0,,0
 unstructured_narrative,context,completed_only,2,2,1.0,1.0,1.0,1.0,0.83,,1.0,1.0,,0.0,1.5,46128.5,61023.9,10.0,3388.0,0.167129
 unstructured_narrative,kb,all_attempts,2,2,1.0,1.0,1.0,1.0,0.83,,1.0,1.0,,0.0,7.0,22317.5,22772.5,766.5,3278.0,0.066918
 unstructured_narrative,kb,completed_only,2,2,1.0,1.0,1.0,1.0,0.83,,1.0,1.0,,0.0,7.0,22317.5,22772.5,766.5,3278.0,0.066918
-unstructured_narrative,model,all_attempts,2,2,1.0,0.0,0.0,0.625,0.75,,1.0,0.5,,0.0,0.0,13208.0,16959.2,393.5,2942.0,0.009812
-unstructured_narrative,model,completed_only,2,2,1.0,0.0,0.0,0.625,0.75,,1.0,0.5,,0.0,0.0,13208.0,16959.2,393.5,2942.0,0.009812
+unstructured_narrative,model,all_attempts,2,2,1.0,0.0,0.0,0.625,0.75,,0.5,0.5,,0.0,0.0,13208.0,16959.2,393.5,2942.0,0.009812
+unstructured_narrative,model,completed_only,2,2,1.0,0.0,0.0,0.625,0.75,,0.5,0.5,,0.0,0.0,13208.0,16959.2,393.5,2942.0,0.009812

@@ -38,7 +38,6 @@ from common import (
     sha256_file,
     utc_now,
     write_json,
-    write_text,
 )
 from context_smoke import load_golden_set, select_cqs
 
@@ -155,16 +154,69 @@ def _stream_error_retryable(parsed: dict[str, Any]) -> bool:
     return False
 
 
-def _parse_stream(stream, started: float) -> dict[str, Any]:
+def _tool_result_text(content: Any) -> str:
+    if content is None:
+        return ""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = []
+        for item in content:
+            if isinstance(item, str):
+                parts.append(item)
+            elif isinstance(item, dict):
+                if "text" in item and isinstance(item["text"], str):
+                    parts.append(item["text"])
+                elif "json" in item:
+                    parts.append(json.dumps(item["json"], ensure_ascii=False))
+                elif "content" in item:
+                    parts.append(_tool_result_text(item["content"]))
+        return "".join(parts)
+    if isinstance(content, dict):
+        if isinstance(content.get("text"), str):
+            return content["text"]
+        if "content" in content:
+            return _tool_result_text(content["content"])
+        return json.dumps(content, ensure_ascii=False)
+    return str(content)
+
+
+def parse_harness_stream(
+    stream, *, full_tool_results: bool = False, max_tool_result_chars: int = 250_000
+) -> dict[str, Any]:
+    """Parse an InvokeHarness stream.
+
+    Default mode returns compact ``tool_results`` previews for evaluation runs;
+    full_tool_results=True aggregates results per tool call and retains full
+    ``content`` (capped at max_tool_result_chars) for citation extraction.
+    """
     event_counts: dict[str, int] = {}
     text_parts: list[str] = []
     stop_reasons: list[str] = []
     metadata_events: list[dict[str, Any]] = []
     tool_calls: list[dict[str, Any]] = []
     tool_results: list[dict[str, Any]] = []
+    results_by_index: dict[int, dict[str, Any]] = {}
     runtime_errors: list[dict[str, Any]] = []
     by_block: dict[int, dict[str, Any]] = {}
     reasoning_chars = 0
+
+    def ensure_result(idx: int | None, tool_use_id: str | None = None) -> dict[str, Any]:
+        key = idx if isinstance(idx, int) else -1
+        entry = results_by_index.get(key)
+        if entry is None:
+            entry = {
+                "toolUseId": tool_use_id,
+                "contentBlockIndex": idx,
+                "status": None,
+                "content_parts": [],
+                "tool_name": None,
+            }
+            results_by_index[key] = entry
+            tool_results.append(entry)
+        elif tool_use_id and not entry.get("toolUseId"):
+            entry["toolUseId"] = tool_use_id
+        return entry
 
     for event in stream:
         if not isinstance(event, dict):
@@ -189,14 +241,21 @@ def _parse_stream(stream, started: float) -> dict[str, Any]:
                         by_block[idx] = call
                 elif isinstance(start, dict) and "toolResult" in start:
                     tr = start.get("toolResult") or {}
-                    tool_results.append(
-                        {
-                            "toolUseId": tr.get("toolUseId"),
-                            "contentBlockIndex": idx,
-                            "status": tr.get("status"),
-                            "content_preview": redact_aws_text(str(tr.get("content") or ""))[:2000],
-                        }
-                    )
+                    if full_tool_results:
+                        entry = ensure_result(idx if isinstance(idx, int) else None, tr.get("toolUseId"))
+                        entry["status"] = tr.get("status")
+                        text = _tool_result_text(tr.get("content"))
+                        if text:
+                            entry["content_parts"].append(text)
+                    else:
+                        tool_results.append(
+                            {
+                                "toolUseId": tr.get("toolUseId"),
+                                "contentBlockIndex": idx,
+                                "status": tr.get("status"),
+                                "content_preview": redact_aws_text(str(tr.get("content") or ""))[:2000],
+                            }
+                        )
             elif key == "contentBlockDelta":
                 block = value or {}
                 idx = block.get("contentBlockIndex")
@@ -208,22 +267,28 @@ def _parse_stream(stream, started: float) -> dict[str, Any]:
                         tu_delta = delta.get("toolUse") or {}
                         by_block[idx]["input_parts"].append(str(tu_delta.get("input") or ""))
                     if "toolResult" in delta:
-                        tr_delta = delta.get("toolResult")
-                        text = ""
-                        if isinstance(tr_delta, list):
-                            for item in tr_delta:
-                                if isinstance(item, dict):
-                                    text += str(item.get("text") or item.get("content") or "")
-                        elif isinstance(tr_delta, dict):
-                            text = str(tr_delta.get("text") or tr_delta.get("content") or "")
-                        if text:
-                            tool_results.append(
-                                {
-                                    "contentBlockIndex": idx,
-                                    "content_preview": redact_aws_text(text)[:4000],
-                                    "content_chars": len(text),
-                                }
-                            )
+                        if full_tool_results:
+                            entry = ensure_result(idx if isinstance(idx, int) else None)
+                            text = _tool_result_text(delta.get("toolResult"))
+                            if text:
+                                entry["content_parts"].append(text)
+                        else:
+                            tr_delta = delta.get("toolResult")
+                            text = ""
+                            if isinstance(tr_delta, list):
+                                for item in tr_delta:
+                                    if isinstance(item, dict):
+                                        text += str(item.get("text") or item.get("content") or "")
+                            elif isinstance(tr_delta, dict):
+                                text = str(tr_delta.get("text") or tr_delta.get("content") or "")
+                            if text:
+                                tool_results.append(
+                                    {
+                                        "contentBlockIndex": idx,
+                                        "content_preview": redact_aws_text(text)[:4000],
+                                        "content_chars": len(text),
+                                    }
+                                )
                     if delta.get("reasoningContent"):
                         rc = delta["reasoningContent"]
                         if isinstance(rc, dict):
@@ -251,6 +316,19 @@ def _parse_stream(stream, started: float) -> dict[str, Any]:
             call["input_parse_error"] = "invalid JSON"
         call["input_chars"] = len(raw_input)
 
+    finalized_results = tool_results
+    if full_tool_results:
+        calls_by_id = {c.get("toolUseId"): c for c in tool_calls if c.get("toolUseId")}
+        finalized_results = []
+        for entry in tool_results:
+            content = "".join(entry.pop("content_parts", []))
+            call = calls_by_id.get(entry.get("toolUseId"))
+            entry["tool_name"] = call.get("name") if call else None
+            entry["content"] = content[:max_tool_result_chars]
+            entry["content_chars"] = len(content)
+            entry["content_preview"] = redact_aws_text(content)[:2000]
+            finalized_results.append(entry)
+
     usage = {
         "input_tokens": 0,
         "output_tokens": 0,
@@ -277,7 +355,7 @@ def _parse_stream(stream, started: float) -> dict[str, Any]:
         "stop_reasons": stop_reasons,
         "event_counts": event_counts,
         "tool_calls": tool_calls,
-        "tool_results": tool_results,
+        "tool_results": finalized_results,
         "metadata_events": metadata_events,
         "usage": usage,
         "harness_latency_ms": harness_latency_ms,
@@ -288,16 +366,21 @@ def _parse_stream(stream, started: float) -> dict[str, Any]:
     }
 
 
-def invoke_once(
+def _parse_stream(stream) -> dict[str, Any]:
+    return parse_harness_stream(stream, full_tool_results=False)
+
+
+def invoke_harness(
     *,
     session,
-    region: str,
     harness_arn: str,
     question: str,
     model_override: str | None,
     max_attempts: int,
     backoff_seconds: float,
+    full_tool_results: bool = False,
 ) -> dict[str, Any]:
+    max_attempts = max(1, int(max_attempts))
     client = session.client(
         "bedrock-agentcore",
         config=Config(read_timeout=420, connect_timeout=10, retries={"max_attempts": 1}),
@@ -317,21 +400,19 @@ def invoke_once(
             kwargs["model"] = {"bedrockModelConfig": {"modelId": model_override}}
         try:
             resp = client.invoke_harness(**kwargs)
-            parsed = _parse_stream(resp["stream"], t0)
+            parsed = parse_harness_stream(resp["stream"], full_tool_results=full_tool_results)
             latency_ms = int((time.time() - t0) * 1000)
-            stream_retryable = _stream_error_retryable(parsed)
-            if stream_retryable and attempt < max_attempts:
-                err = {
-                    "type": "RuntimeStreamError",
-                    "message": str((parsed.get("runtime_errors") or [{}])[0])[:500],
-                }
+            if _stream_error_retryable(parsed) and attempt < max_attempts:
                 attempts.append(
                     {
                         "attempt": attempt,
                         "started_at": attempt_started,
                         "latency_ms": latency_ms,
                         "ok": False,
-                        "error": err,
+                        "error": {
+                            "type": "RuntimeStreamError",
+                            "message": str((parsed.get("runtime_errors") or [{}])[0])[:500],
+                        },
                         "retryable": True,
                     }
                 )
@@ -401,6 +482,26 @@ def invoke_once(
     }
 
 
+def invoke_once(
+    *,
+    session,
+    harness_arn: str,
+    question: str,
+    model_override: str | None,
+    max_attempts: int,
+    backoff_seconds: float,
+) -> dict[str, Any]:
+    return invoke_harness(
+        session=session,
+        harness_arn=harness_arn,
+        question=question,
+        model_override=model_override,
+        max_attempts=max_attempts,
+        backoff_seconds=backoff_seconds,
+        full_tool_results=False,
+    )
+
+
 def _stop_error(parsed: dict[str, Any]) -> dict[str, Any]:
     if parsed.get("runtime_errors"):
         return {"type": "RuntimeError", "message": str(parsed["runtime_errors"][0])[:500]}
@@ -428,7 +529,6 @@ def run_one(
     session = make_boto3_session(region, profile)
     result = invoke_once(
         session=session,
-        region=region,
         harness_arn=harness["arn"],
         question=str(cq["question"]),
         model_override=model_override,
@@ -453,35 +553,6 @@ def run_one(
     }
     write_json(run_path(run_dir, arm_key, str(cq["id"]), repeat), record)
     return record
-
-
-def _summary_line(record: dict[str, Any]) -> dict[str, Any]:
-    usage = record.get("usage") or {}
-    tool_calls = record.get("tool_calls") or []
-    return {
-        "run_id": record["run_id"],
-        "arm": record["arm"],
-        "cq_id": record["cq_id"],
-        "category": record.get("category"),
-        "core": record.get("core"),
-        "repeat": record.get("repeat"),
-        "model_id": record.get("model_id"),
-        "session_id": record.get("session_id"),
-        "completed": record.get("completed"),
-        "ok": record.get("ok"),
-        "timed_out": record.get("timed_out"),
-        "error": record.get("error"),
-        "stop_reasons": record.get("stop_reasons"),
-        "latency_ms": record.get("latency_ms"),
-        "input_tokens": usage.get("input_tokens", 0),
-        "output_tokens": usage.get("output_tokens", 0),
-        "cache_read_input_tokens": usage.get("cache_read_input_tokens", 0),
-        "cache_write_input_tokens": usage.get("cache_write_input_tokens", 0),
-        "tool_call_count": len(tool_calls),
-        "tool_names": [t.get("name") for t in tool_calls],
-        "attempt_count": len(record.get("attempts") or []),
-        "text_chars": len(record.get("text") or ""),
-    }
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -516,7 +587,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"  run_id={run_id} label={args.label or '-'} region={args.region}")
         print(f"  arms={arms} ({len(arms)}) cqs={len(cqs)} repeats={repeat} invocations={len(arms) * len(cqs) * repeat}")
         print(f"  model={args.model or default_model} (override={'yes' if args.model else 'no'})")
-        print(f"  raw outputs: {run_dir}/<arm>/<cq_id>.json and summary.jsonl")
+        print(f"  raw outputs: {run_dir}/<arm>/<cq_id>.json")
         print(f"  CQs: {', '.join(str(q['id']) for q in cqs)}")
         print("Re-run with --apply after explicit approval.")
         return 0
@@ -536,7 +607,7 @@ def main(argv: list[str] | None = None) -> int:
         print(
             "Missing deployed harness state for: "
             + ", ".join(missing)
-            + f". Run scripts/agentcore_deploy.py --apply and scripts/agentcore_state.py --refresh first.",
+            + ". Run scripts/agentcore_deploy.py --apply and scripts/agentcore_state.py --refresh first.",
             file=sys.stderr,
         )
         return 2
@@ -651,8 +722,6 @@ def main(argv: list[str] | None = None) -> int:
                     f"tools={len(rec['tool_calls'])}"
                 )
 
-    summary_lines = [_summary_line(r) for r in records]
-    write_text(run_dir / "summary.jsonl", "\n".join(json.dumps(line, sort_keys=True) for line in summary_lines) + "\n")
     metadata["completed_at"] = utc_now()
     metadata["elapsed_seconds"] = round(time.time() - started, 1)
     metadata["runs_total"] = len(records)

@@ -28,16 +28,16 @@ The completed-only view is shown in the second table for transparency.
 | Arm | Runs (completed/total) | Correctness (GT) | GoalSuccessRate | Faithfulness | Helpfulness | Numeric pass | Source hit | Citation validity | Abstention acc. | Leakage | Avg tool calls | p50 / p95 latency ms | Avg tokens in/out | Est. cost/CQ |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | context | 37/38 | 95.0% | 84.2% | 94.7% | 83.1% | 76.9% | 78.8% | 92.8% | 100.0% | 0.0% | 4.1 | 42924 / 96158 | 14 / 3726 | $0.19190 |
-| kb | 31/38 | 73.5% | 73.1% | 74.1% | 65.9% | 50.0% | 12.1% | 81.6% | 80.0% | 0.0% | 13.5 | 43584 / 111147 | 783 / 3923 | $0.12266 |
-| model | 38/38 | 31.6% | 18.4% | 86.8% | 61.9% | 15.4% | 12.1% | 61.2% | 100.0% | 0.0% | 0.0 | 16912 / 54036 | 399 / 3467 | $0.01171 |
+| kb | 31/38 | 73.5% | 73.1% | 74.1% | 65.9% | 50.0% | 9.1% | 81.6% | 80.0% | 0.0% | 13.5 | 43584 / 111147 | 783 / 3923 | $0.12266 |
+| model | 38/38 | 31.6% | 18.4% | 86.8% | 61.9% | 15.4% | 0.0% | 61.2% | 100.0% | 0.0% | 0.0 | 16912 / 54036 | 399 / 3467 | $0.01171 |
 
 Completed-only view:
 
 | Arm | Completed/total | Correctness (GT) | GoalSuccessRate | Faithfulness | Helpfulness | Numeric pass | Source hit | Citation validity | Abstention acc. | Leakage | Avg tool calls | p50 / p95 latency ms | Est. cost/CQ |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | context | 37/38 | 100.0% | 88.9% | 100.0% | 87.7% | 80.0% | 81.2% | 95.5% | 100.0% | 0.0% | 3.2 | 42912 / 82270 | $0.17770 |
-| kb | 31/38 | 92.6% | 100.0% | 100.0% | 88.9% | 61.9% | 14.8% | 98.5% | 100.0% | 0.0% | 9.0 | 33968 / 77486 | $0.08642 |
-| model | 38/38 | 31.6% | 18.4% | 86.8% | 61.9% | 15.4% | 12.1% | 61.2% | 100.0% | 0.0% | 0.0 | 16912 / 54036 | $0.01171 |
+| kb | 31/38 | 92.6% | 100.0% | 100.0% | 88.9% | 61.9% | 11.1% | 98.5% | 100.0% | 0.0% | 9.0 | 33968 / 77486 | $0.08642 |
+| model | 38/38 | 31.6% | 18.4% | 86.8% | 61.9% | 15.4% | 0.0% | 61.2% | 100.0% | 0.0% | 0.0 | 16912 / 54036 | $0.01171 |
 
 AgentCore Correctness judge coverage (all-attempts view): context 19/38, kb 27/38, model 38/38.
 Judge metrics are averaged over scored sessions only; sessions with platform/judge errors are
@@ -57,8 +57,8 @@ snapshot manifest and KB document metadata; invalid citations are listed in `res
 | definitions_rules | kb | 4/5 | 75.0% | 0.0% | 0.0% | 0.0% | 0.0% | n/a | 0.0% | 18.4 | 54540 |
 | definitions_rules | model | 5/5 | 40.0% | 0.0% | 95.0% | 0.0% | 0.0% | n/a | 0.0% | 0.0 | 28320 |
 | events_temporal | context | 4/5 | 50.0% | 0.0% | 0.0% | 80.0% | 40.0% | n/a | 0.0% | 9.4 | 69967 |
-| events_temporal | kb | 3/5 | 50.0% | 50.0% | 50.0% | 40.0% | 20.0% | n/a | 0.0% | 21.2 | 52112 |
-| events_temporal | model | 5/5 | 20.0% | 20.0% | 85.0% | 20.0% | 40.0% | n/a | 0.0% | 0.0 | 17810 |
+| events_temporal | kb | 3/5 | 50.0% | 50.0% | 50.0% | 40.0% | 0.0% | n/a | 0.0% | 21.2 | 52112 |
+| events_temporal | model | 5/5 | 20.0% | 20.0% | 85.0% | 20.0% | 0.0% | n/a | 0.0% | 0.0 | 17810 |
 | hybrid_cross_source | context | 6/6 | 100.0% | 100.0% | 100.0% | 83.3% | 100.0% | n/a | 0.0% | 4.5 | 65446 |
 | hybrid_cross_source | kb | 4/6 | 50.0% | 50.0% | 66.7% | 33.3% | 0.0% | n/a | 0.0% | 18.7 | 75974 |
 | hybrid_cross_source | model | 6/6 | 0.0% | 0.0% | 100.0% | 16.7% | 0.0% | n/a | 0.0% | 0.0 | 22683 |
@@ -70,7 +70,7 @@ snapshot manifest and KB document metadata; invalid citations are listed in `res
 | structured_financial | model | 6/6 | 16.7% | 16.7% | 54.2% | 16.7% | 0.0% | n/a | 0.0% | 0.0 | 18824 |
 | unstructured_narrative | context | 5/5 | 100.0% | 66.7% | 100.0% | n/a | 100.0% | n/a | 0.0% | 3.4 | 62850 |
 | unstructured_narrative | kb | 4/5 | 80.0% | 80.0% | 75.0% | n/a | 60.0% | n/a | 0.0% | 9.4 | 46099 |
-| unstructured_narrative | model | 5/5 | 40.0% | 0.0% | 95.0% | n/a | 40.0% | n/a | 0.0% | 0.0 | 28003 |
+| unstructured_narrative | model | 5/5 | 40.0% | 0.0% | 95.0% | n/a | 0.0% | n/a | 0.0% | 0.0 | 28003 |
 
 ## 4. Paired lift and pre-registered thresholds
 
@@ -84,8 +84,8 @@ Paired per-CQ comparison (all-attempts view; failed runs count as 0):
 | goal_success | A to C | 14 | 0 | 5 | 0.7368 |
 | numeric_pass | B to C | 8 | 1 | 17 | 0.2692 |
 | numeric_pass | A to C | 16 | 0 | 10 | 0.6154 |
-| source_hit | B to C | 23 | 1 | 9 | 0.6667 |
-| source_hit | A to C | 23 | 1 | 9 | 0.6667 |
+| source_hit | B to C | 23 | 0 | 10 | 0.6970 |
+| source_hit | A to C | 26 | 0 | 7 | 0.7879 |
 | abstention_correct | B to C | 1 | 0 | 5 | 0.1667 |
 | abstention_correct | A to C | 0 | 0 | 5 | 0.0000 |
 | faithfulness | B to C | 0 | 0 | 15 | 0.0000 |
@@ -131,8 +131,8 @@ Deterministic failure codes per arm (a run can have multiple codes):
 | Arm | Failure mode counts | Example CQ ids |
 |---|---|---|
 | context | missing_required_source=7, not_completed=1, numeric_mismatch=6 | numeric_mismatch: A6, B4, B6; missing_required_source: A6, B2, E1; not_completed: E4 |
-| kb | abstention_incorrect=1, missing_required_source=29, not_completed=7, numeric_mismatch=13, timeout_or_max_iterations=6 | missing_required_source: A1, A2, A3; numeric_mismatch: A6, B1, B6; not_completed: C5, D3, D5; timeout_or_max_iterations: D3, D5, E2; abstention_incorrect: G1 |
-| model | missing_required_source=29, numeric_mismatch=22 | missing_required_source: A1, A2, A3; numeric_mismatch: A2, A3, A4 |
+| kb | abstention_incorrect=1, missing_required_source=30, not_completed=7, numeric_mismatch=13, timeout_or_max_iterations=6 | missing_required_source: A1, A2, A3; numeric_mismatch: A6, B1, B6; not_completed: C5, D3, D5; timeout_or_max_iterations: D3, D5, E2; abstention_incorrect: G1 |
+| model | missing_required_source=33, numeric_mismatch=22 | missing_required_source: A1, A2, A3; numeric_mismatch: A2, A3, A4 |
 
 Tool-policy violations (tool calls outside each arm's allowlist): context=0, kb=0, model=0
 
@@ -182,9 +182,9 @@ See `per_cq_matrix.md` / `per_cq_matrix.csv` for the full matrix (correctness, g
 | B5 | segment_multi_hop | 1.00/1.00/n/a | 1.00/1.00/n/a [missing_required_source] | 0.00/0.00/n/a [missing_required_source,numeric_mismatch] |
 | B6 | segment_multi_hop | 1.00/1.00/n/a [numeric_mismatch] | 1.00/n/a/n/a [missing_required_source,numeric_mismatch] | 0.00/0.00/n/a [missing_required_source,numeric_mismatch] |
 | C1 | unstructured_narrative | 1.00/1.00/n/a | 1.00/1.00/n/a | 1.00/0.00/n/a [missing_required_source] |
-| C2 | unstructured_narrative | 1.00/1.00/n/a | 1.00/1.00/n/a | 0.00/0.00/n/a |
+| C2 | unstructured_narrative | 1.00/1.00/n/a | 1.00/1.00/n/a | 0.00/0.00/n/a [missing_required_source] |
 | C3 | unstructured_narrative | n/a/n/a/n/a | 1.00/1.00/n/a [missing_required_source] | 0.00/0.00/n/a [missing_required_source] |
-| C4 | unstructured_narrative | 1.00/0.00/n/a | 1.00/1.00/n/a | 1.00/0.00/n/a |
+| C4 | unstructured_narrative | 1.00/0.00/n/a | 1.00/1.00/n/a | 1.00/0.00/n/a [missing_required_source] |
 | C5 | unstructured_narrative | n/a/n/a/n/a | n/a/n/a/n/a [missing_required_source,not_completed] | 0.00/0.00/n/a [missing_required_source] |
 | D1 | hybrid_cross_source | 1.00/1.00/n/a | 1.00/n/a/n/a [missing_required_source,numeric_mismatch] | 0.00/0.00/n/a [missing_required_source,numeric_mismatch] |
 | D2 | hybrid_cross_source | 1.00/n/a/n/a [numeric_mismatch] | 0.00/n/a/n/a [missing_required_source,numeric_mismatch] | 0.00/0.00/n/a [missing_required_source,numeric_mismatch] |
@@ -193,8 +193,8 @@ See `per_cq_matrix.md` / `per_cq_matrix.csv` for the full matrix (correctness, g
 | D5 | hybrid_cross_source | n/a/n/a/n/a | n/a/n/a/n/a [missing_required_source,not_completed,numeric_mismatch,timeout_or_max_iterations] | 0.00/0.00/n/a [missing_required_source] |
 | D6 | hybrid_cross_source | n/a/n/a/n/a | 1.00/1.00/n/a [missing_required_source] | 0.00/0.00/n/a [missing_required_source,numeric_mismatch] |
 | E1 | events_temporal | 1.00/n/a/n/a [missing_required_source] | 1.00/1.00/n/a [missing_required_source] | 1.00/1.00/n/a [missing_required_source] |
-| E2 | events_temporal | n/a/n/a/n/a | n/a/n/a/n/a [missing_required_source,not_completed,numeric_mismatch,timeout_or_max_iterations] | 0.00/0.00/n/a [numeric_mismatch] |
-| E3 | events_temporal | n/a/n/a/n/a [missing_required_source] | n/a/n/a/n/a [numeric_mismatch] | 0.00/0.00/n/a [numeric_mismatch] |
+| E2 | events_temporal | n/a/n/a/n/a | n/a/n/a/n/a [missing_required_source,not_completed,numeric_mismatch,timeout_or_max_iterations] | 0.00/0.00/n/a [missing_required_source,numeric_mismatch] |
+| E3 | events_temporal | n/a/n/a/n/a [missing_required_source] | n/a/n/a/n/a [missing_required_source,numeric_mismatch] | 0.00/0.00/n/a [missing_required_source,numeric_mismatch] |
 | E4 | events_temporal | n/a/n/a/n/a [missing_required_source,not_completed,numeric_mismatch] | n/a/n/a/n/a [missing_required_source,not_completed,numeric_mismatch,timeout_or_max_iterations] | 0.00/0.00/n/a [missing_required_source,numeric_mismatch] |
 | E5 | events_temporal | n/a/n/a/n/a | 1.00/1.00/n/a [missing_required_source] | 0.00/0.00/n/a [missing_required_source,numeric_mismatch] |
 | F1 | definitions_rules | 1.00/0.00/n/a [missing_required_source] | 1.00/n/a/n/a [missing_required_source] | 1.00/0.00/n/a [missing_required_source] |

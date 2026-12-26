@@ -14,7 +14,6 @@ import re
 import shutil
 import warnings
 from collections import Counter
-from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -23,7 +22,6 @@ from markdownify import markdownify as markdownify_html
 
 from common import (
     PROJECT_ROOT,
-    assert_no_real_emails,
     kb_doc_id_for_press,
     load_acl_roles,
     load_config,
@@ -305,7 +303,6 @@ def build_kb_docs(
         key=lambda a: (a.get("published_date") or "", a.get("slug") or ""),
     ):
         src = art["source_system"]
-        kind = "press" if src == "PRESS" else "news"
         published = art.get("published_date") or "unknown"
         slug = art.get("slug") or art["artifact_id"].split(":", 1)[-1]
         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", published):

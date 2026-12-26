@@ -11,28 +11,23 @@ from __future__ import annotations
 
 import argparse
 import json
-import sys
 from pathlib import Path
 from typing import Any
 
 from common import (
     PROJECT_ROOT,
-    load_config,
+    list_all as _list_all,
     load_yaml,
     make_boto3_session,
-    resolve_aws_profile,
+    read_json_dict as _load_json,
     utc_now,
     write_json,
 )
 
 ASSISTANT_DIR = PROJECT_ROOT / "assistant"
 AGENTCORE_PROJECT_DIR = ASSISTANT_DIR / "agentcore"
-AGENTCORE_SPEC_PATH = AGENTCORE_PROJECT_DIR / "agentcore.json"
 AGENTCORE_TARGETS_PATH = AGENTCORE_PROJECT_DIR / "aws-targets.json"
-AGENTCORE_CDK_DIR = AGENTCORE_PROJECT_DIR / "cdk"
 AGENTCORE_STATE_PATH = PROJECT_ROOT / "artifacts" / "agentcore-state.json"
-CONTEXT_STATE_PATH = PROJECT_ROOT / "artifacts" / "context-state.json"
-STACK_OUTPUTS_PATH = PROJECT_ROOT / "artifacts" / "stack-outputs.json"
 AGENTCORE_ARTIFACTS = PROJECT_ROOT / "artifacts" / "agentcore"
 
 PROJECT_NAME = "CorpIntelAssistant"
@@ -42,24 +37,6 @@ STACK_NAME = f"AgentCore-{PROJECT_NAME}-{TARGET_NAME}"
 GATEWAY_LOGICAL_NAMES = ("corp-intel-kb-gw", "corp-intel-context-gw")
 HARNESS_LOGICAL_NAMES = ("model_only", "kb_only", "context_on")
 POLICY_ENGINE_LOGICAL_NAMES = ("context_policy",)
-
-# Expected gateway-exposed tool names (verified by scripts/agentcore_discover.py
-# against the live tools/list response before harness smoke/eval runs).
-EXPECTED_GATEWAY_TOOLS = {
-    "corp-intel-kb-gw": ["kb___Retrieve", "kb___AgenticRetrieveStream"],
-    "corp-intel-context-gw": [
-        "context___context___AgenticRetrieve",
-        "context___context___SearchAgentContext",
-        "context___context___TraverseAgentContext",
-        "context___context___ExecuteSql",
-        "context___context___AgenticRetrieveStream",
-        "context___context___RetrieveKnowledgeBase",
-    ],
-}
-
-
-def load_agentcore_spec(path: Path = AGENTCORE_SPEC_PATH) -> dict[str, Any]:
-    return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
 def physical_gateway_name(logical_name: str, project_name: str = PROJECT_NAME, target_name: str = TARGET_NAME) -> str:
@@ -74,12 +51,6 @@ def physical_policy_engine_name(logical_name: str, project_name: str = PROJECT_N
     return f"{project_name}_{target_name}_{logical_name}"
 
 
-def _load_json(path: Path) -> dict[str, Any]:
-    if not path.exists():
-        return {}
-    return json.loads(path.read_text(encoding="utf-8"))
-
-
 def resolve_acia_inputs(root: Path = PROJECT_ROOT) -> dict[str, Any]:
     """Resolve KB ID, Agent Context ID/ARN, snapshot and model from untracked artifacts/config."""
     stack_outputs = _load_json(Path(root) / "artifacts" / "stack-outputs.json")
@@ -87,7 +58,7 @@ def resolve_acia_inputs(root: Path = PROJECT_ROOT) -> dict[str, Any]:
     context_state = _load_json(Path(root) / "artifacts" / "context-state.json")
     agent_context = context_state.get("agent_context", {}) if isinstance(context_state, dict) else {}
     sources = load_yaml(Path(root) / "config" / "sources.yaml")
-    models = load_config("models")
+    models = load_yaml(Path(root) / "config" / "models.yaml")
 
     kb_id = outputs.get("KnowledgeBaseId")
     agent_context_id = agent_context.get("id")
@@ -140,29 +111,16 @@ def harness_runtime_info(harness_detail: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _list_all(fn, key: str, **kwargs: Any) -> list[dict[str, Any]]:
-    items: list[dict[str, Any]] = []
-    token = None
-    while True:
-        kwargs_page: dict[str, Any] = dict(kwargs)
-        if token:
-            kwargs_page["nextToken"] = token
-        resp = fn(**kwargs_page)
-        items.extend(resp.get(key, []) or [])
-        token = resp.get("nextToken")
-        if not token:
-            return items
-
-
 def fetch_agentcore_state(
     session,
     *,
     region: str,
-    stack_name: str = STACK_NAME,
+    stack_name: str | None = None,
     project_name: str = PROJECT_NAME,
     target_name: str = TARGET_NAME,
 ) -> dict[str, Any]:
     """Read-only snapshot of the deployed AgentCore stack resources."""
+    stack_name = stack_name or f"AgentCore-{project_name}-{target_name}"
     cfn = session.client("cloudformation")
     outputs: dict[str, str] = {}
     stack_status = None

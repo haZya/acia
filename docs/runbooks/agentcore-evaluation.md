@@ -15,6 +15,13 @@ uv run python scripts/run_eval.py --dry-run --arms all --cqs core --run-id local
 cd assistant/agentcore/cdk && npm ci && npm run build && npm run cdk -- synth --quiet --output cdk.out
 ```
 
+`agentcore` CLI >=1.8.0 must be installed on `PATH` for the active Node version (npm global
+packages are per-Node version under nvm). The project pins newer CDK/TypeScript versions
+than the published CLI vends, so `agentcore_deploy.py` temporarily sets
+`disableDependencyManagement=true` and `transactionSearch=false` only around the deploy
+call and restores your global CLI config afterward (running `npm ci` in `agentcore/cdk`
+first if `node_modules` is missing).
+
 The committed AgentCore project is `assistant/agentcore/` with harness configs in
 `assistant/app/<harness>/harness.yaml` and prompts in `assistant/prompts/`. Tracked config
 uses placeholders only (`ACIAKBID00` for the Managed KB id, example-account gateway ARNs,
@@ -33,7 +40,7 @@ letters/digits/underscores; `CorpIntelAssistant` is the project name). Gateway n
 - Data stack, Managed KB and Context Agent Context deployed and synced (`make up` deploys
   AgentCore and policies by default; pass `--skip-agentcore` to `scripts/up.py` or run
   `make agentcore-deploy` separately to control that step).
-- A recent `agentcore` CLI (>= 1.7.0) is installed locally. `scripts/agentcore_deploy.py
+- A recent `agentcore` CLI (>= 1.8.0) is installed locally. `scripts/agentcore_deploy.py
   --apply` writes the gitignored local `assistant/agentcore/aws-targets.json` for the
   current account/region and sets local CLI `transactionSearch=false` so tracing stays under
   `scripts/toggle_tracing.py` control.
@@ -72,11 +79,13 @@ Context prompt injects the current `agentContextId` at synth time.
 make eval ARMS=all CQS=core RUN_ID=pilot EVAL_LABEL=pilot
 make score RUN_ID=pilot
 make report RUN_ID=pilot
+make charts RUN_ID=pilot
 
 # AgentCore Evaluations (batch, built-ins + golden-set ground truth; approval required)
 make agentcore-eval RUN_ID=pilot ARMS=all
 uv run python scripts/score_runs.py --run-id pilot
 uv run python scripts/report.py --run-id pilot
+uv run python scripts/chart_eval.py --run-id pilot
 
 # full: 38 CQs x 3 arms = 114 runs
 make eval ARMS=all CQS=all RUN_ID=full EVAL_LABEL=full
@@ -93,12 +102,21 @@ AgentCore batch evaluations read harness runtime CloudWatch logs, use one job pe
 `/acia/eval-<run_id>` (created/tagged by the eval script; deleted by teardown).
 
 `scripts/score_runs.py` computes deterministic numeric/citation/source/abstention/leakage/
-tool/cost metrics and merges AgentCore judge scores (`Builtin.Correctness`,
+tool/cost metrics and merges AgentCore judge scores already produced (`Builtin.Correctness`,
 `Builtin.GoalSuccessRate`, `Builtin.Faithfulness`, `Builtin.Helpfulness`; optional
-`ToolSelectionAccuracy`/`ToolParameterAccuracy` via `--include-tool-evaluators`).
+`ToolSelectionAccuracy`/`ToolParameterAccuracy` are requested at job creation via
+`scripts/run_agentcore_eval.py --include-tool-evaluators`, not by `score_runs.py`).
 Forbidden-claim and leakage rules live in `evals/forbidden_claim_rules.yaml`.
 `scripts/report.py` evaluates the pre-registered decision thresholds against the run
 summary.
+
+`make charts RUN_ID=<run_id>` (or `uv run python scripts/chart_eval.py --run-id <run_id>`)
+renders charts from the sanitized `evals/reports/<run_id>/summary.json` into
+`evals/reports/<run_id>/charts/` as SVG and PNG (`--formats svg` or `--formats png` to
+limit output). It is local-only and safe to embed in README/docs: `headline_metrics`
+(overall quality by arm), `category_correctness` (category x arm correctness heatmap),
+`cost_accuracy` (estimated cost/CQ vs correctness), and `latency_and_tool_calls`
+(p50/p95 latency and average tool calls). Omit `--run-id` to use the latest scored run.
 
 ## 5. Teardown
 

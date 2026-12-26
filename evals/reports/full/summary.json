@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-23T01:25:01Z",
+  "generated_at": "2026-12-26T10:38:38Z",
   "run_metadata": {
     "run_id": "phase3-full",
     "label": "full",
@@ -150,7 +150,7 @@
         "helpfulness": 0.6589,
         "numeric_pass_rate": 0.5,
         "numeric_fraction": 0.6298,
-        "source_hit_rate": 0.1212,
+        "source_hit_rate": 0.0909,
         "citation_validity": 0.8157,
         "abstention_accuracy": 0.8,
         "leakage_rate": 0.0,
@@ -179,7 +179,7 @@
         "helpfulness": 0.8895,
         "numeric_pass_rate": 0.619,
         "numeric_fraction": 0.7798,
-        "source_hit_rate": 0.1481,
+        "source_hit_rate": 0.1111,
         "citation_validity": 0.9845,
         "abstention_accuracy": 1.0,
         "leakage_rate": 0.0,
@@ -210,7 +210,7 @@
         "helpfulness": 0.6187,
         "numeric_pass_rate": 0.1538,
         "numeric_fraction": 0.1731,
-        "source_hit_rate": 0.1212,
+        "source_hit_rate": 0.0,
         "citation_validity": 0.6121,
         "abstention_accuracy": 1.0,
         "leakage_rate": 0.0,
@@ -239,7 +239,7 @@
         "helpfulness": 0.6187,
         "numeric_pass_rate": 0.1538,
         "numeric_fraction": 0.1731,
-        "source_hit_rate": 0.1212,
+        "source_hit_rate": 0.0,
         "citation_validity": 0.6121,
         "abstention_accuracy": 1.0,
         "leakage_rate": 0.0,
@@ -697,7 +697,7 @@
           "helpfulness": 0.4575,
           "numeric_pass_rate": 0.4,
           "numeric_fraction": 0.48,
-          "source_hit_rate": 0.2,
+          "source_hit_rate": 0.0,
           "citation_validity": 0.56,
           "abstention_accuracy": null,
           "leakage_rate": 0.0,
@@ -726,7 +726,7 @@
           "helpfulness": 0.915,
           "numeric_pass_rate": 0.6667,
           "numeric_fraction": 0.8,
-          "source_hit_rate": 0.3333,
+          "source_hit_rate": 0.0,
           "citation_validity": 0.9333,
           "abstention_accuracy": null,
           "leakage_rate": 0.0,
@@ -757,7 +757,7 @@
           "helpfulness": 0.666,
           "numeric_pass_rate": 0.2,
           "numeric_fraction": 0.2,
-          "source_hit_rate": 0.4,
+          "source_hit_rate": 0.0,
           "citation_validity": 0.4,
           "abstention_accuracy": null,
           "leakage_rate": 0.0,
@@ -786,7 +786,7 @@
           "helpfulness": 0.666,
           "numeric_pass_rate": 0.2,
           "numeric_fraction": 0.2,
-          "source_hit_rate": 0.4,
+          "source_hit_rate": 0.0,
           "citation_validity": 0.4,
           "abstention_accuracy": null,
           "leakage_rate": 0.0,
@@ -1485,7 +1485,7 @@
           "helpfulness": 0.666,
           "numeric_pass_rate": null,
           "numeric_fraction": null,
-          "source_hit_rate": 0.4,
+          "source_hit_rate": 0.0,
           "citation_validity": 0.6,
           "abstention_accuracy": null,
           "leakage_rate": 0.0,
@@ -1514,7 +1514,7 @@
           "helpfulness": 0.666,
           "numeric_pass_rate": null,
           "numeric_fraction": null,
-          "source_hit_rate": 0.4,
+          "source_hit_rate": 0.0,
           "citation_validity": 0.6,
           "abstention_accuracy": null,
           "leakage_rate": 0.0,
@@ -2629,9 +2629,9 @@
         "arm_b": "context",
         "metric": "source_hit",
         "wins": 23,
-        "losses": 1,
-        "ties": 9,
-        "mean_delta": 0.6667,
+        "losses": 0,
+        "ties": 10,
+        "mean_delta": 0.697,
         "per_cq": [
           {
             "cq_id": "A1",
@@ -2836,10 +2836,10 @@
           {
             "cq_id": "E3",
             "repeat": 1,
-            "a": 1,
+            "a": 0,
             "b": 0,
-            "delta": -1.0,
-            "outcome": "loss"
+            "delta": 0.0,
+            "outcome": "tie"
           },
           {
             "cq_id": "E4",
@@ -2903,10 +2903,10 @@
         "arm_a": "model",
         "arm_b": "context",
         "metric": "source_hit",
-        "wins": 23,
-        "losses": 1,
-        "ties": 9,
-        "mean_delta": 0.6667,
+        "wins": 26,
+        "losses": 0,
+        "ties": 7,
+        "mean_delta": 0.7879,
         "per_cq": [
           {
             "cq_id": "A1",
@@ -3015,10 +3015,10 @@
           {
             "cq_id": "C2",
             "repeat": 1,
-            "a": 1,
+            "a": 0,
             "b": 1,
-            "delta": 0.0,
-            "outcome": "tie"
+            "delta": 1.0,
+            "outcome": "win"
           },
           {
             "cq_id": "C3",
@@ -3031,10 +3031,10 @@
           {
             "cq_id": "C4",
             "repeat": 1,
-            "a": 1,
+            "a": 0,
             "b": 1,
-            "delta": 0.0,
-            "outcome": "tie"
+            "delta": 1.0,
+            "outcome": "win"
           },
           {
             "cq_id": "C5",
@@ -3103,18 +3103,18 @@
           {
             "cq_id": "E2",
             "repeat": 1,
-            "a": 1,
+            "a": 0,
             "b": 1,
-            "delta": 0.0,
-            "outcome": "tie"
+            "delta": 1.0,
+            "outcome": "win"
           },
           {
             "cq_id": "E3",
             "repeat": 1,
-            "a": 1,
+            "a": 0,
             "b": 0,
-            "delta": -1.0,
-            "outcome": "loss"
+            "delta": 0.0,
+            "outcome": "tie"
           },
           {
             "cq_id": "E4",
@@ -3798,7 +3798,7 @@
         "helpfulness": 0.6589,
         "numeric_pass_rate": 0.5,
         "numeric_fraction": 0.6298,
-        "source_hit_rate": 0.1212,
+        "source_hit_rate": 0.0909,
         "citation_validity": 0.8157,
         "abstention_accuracy": 0.8,
         "leakage_rate": 0.0,
@@ -3827,7 +3827,7 @@
         "helpfulness": 0.8895,
         "numeric_pass_rate": 0.619,
         "numeric_fraction": 0.7798,
-        "source_hit_rate": 0.1481,
+        "source_hit_rate": 0.1111,
         "citation_validity": 0.9845,
         "abstention_accuracy": 1.0,
         "leakage_rate": 0.0,
@@ -3856,7 +3856,7 @@
         "helpfulness": 0.5821,
         "numeric_pass_rate": 0.4,
         "numeric_fraction": 0.55,
-        "source_hit_rate": 0.0455,
+        "source_hit_rate": 0.0,
         "citation_validity": 0.7636,
         "abstention_accuracy": null,
         "leakage_rate": 0.0,
@@ -3885,7 +3885,7 @@
         "helpfulness": 0.9056,
         "numeric_pass_rate": 0.5333,
         "numeric_fraction": 0.7333,
-        "source_hit_rate": 0.0588,
+        "source_hit_rate": 0.0,
         "citation_validity": 0.9882,
         "abstention_accuracy": null,
         "leakage_rate": 0.0,
@@ -3975,7 +3975,7 @@
         "helpfulness": 0.6187,
         "numeric_pass_rate": 0.1538,
         "numeric_fraction": 0.1731,
-        "source_hit_rate": 0.1212,
+        "source_hit_rate": 0.0,
         "citation_validity": 0.6121,
         "abstention_accuracy": 1.0,
         "leakage_rate": 0.0,
@@ -4004,7 +4004,7 @@
         "helpfulness": 0.6187,
         "numeric_pass_rate": 0.1538,
         "numeric_fraction": 0.1731,
-        "source_hit_rate": 0.1212,
+        "source_hit_rate": 0.0,
         "citation_validity": 0.6121,
         "abstention_accuracy": 1.0,
         "leakage_rate": 0.0,
@@ -4033,7 +4033,7 @@
         "helpfulness": 0.6059,
         "numeric_pass_rate": 0.15,
         "numeric_fraction": 0.15,
-        "source_hit_rate": 0.0909,
+        "source_hit_rate": 0.0,
         "citation_validity": 0.5091,
         "abstention_accuracy": null,
         "leakage_rate": 0.0,
@@ -4062,7 +4062,7 @@
         "helpfulness": 0.6059,
         "numeric_pass_rate": 0.15,
         "numeric_fraction": 0.15,
-        "source_hit_rate": 0.0909,
+        "source_hit_rate": 0.0,
         "citation_validity": 0.5091,
         "abstention_accuracy": null,
         "leakage_rate": 0.0,
@@ -4091,7 +4091,7 @@
         "helpfulness": 0.666,
         "numeric_pass_rate": null,
         "numeric_fraction": null,
-        "source_hit_rate": 0.4,
+        "source_hit_rate": 0.0,
         "citation_validity": 0.6,
         "abstention_accuracy": null,
         "leakage_rate": 0.0,
@@ -4120,7 +4120,7 @@
         "helpfulness": 0.666,
         "numeric_pass_rate": null,
         "numeric_fraction": null,
-        "source_hit_rate": 0.4,
+        "source_hit_rate": 0.0,
         "citation_validity": 0.6,
         "abstention_accuracy": null,
         "leakage_rate": 0.0,
@@ -4166,7 +4166,7 @@
     "kb": {
       "counts": {
         "abstention_incorrect": 1,
-        "missing_required_source": 29,
+        "missing_required_source": 30,
         "not_completed": 7,
         "numeric_mismatch": 13,
         "timeout_or_max_iterations": 6
@@ -4199,7 +4199,7 @@
     },
     "model": {
       "counts": {
-        "missing_required_source": 29,
+        "missing_required_source": 33,
         "numeric_mismatch": 22
       },
       "examples": {
@@ -5048,14 +5048,16 @@
           "goal_success": 0.0,
           "faithfulness": 0.75,
           "numeric_pass": null,
-          "source_hit": 1.0,
+          "source_hit": 0.0,
           "citation_validity": 0.0,
           "abstention_correct": null,
           "leakage": 0.0,
           "tool_calls": 0.0,
           "latency_ms": 36060.0,
           "est_cost_usd": 0.0054,
-          "failure_reasons": []
+          "failure_reasons": [
+            "missing_required_source"
+          ]
         }
       }
     },
@@ -5162,14 +5164,16 @@
           "goal_success": 0.0,
           "faithfulness": 1.0,
           "numeric_pass": null,
-          "source_hit": 1.0,
+          "source_hit": 0.0,
           "citation_validity": 1.0,
           "abstention_correct": null,
           "leakage": 0.0,
           "tool_calls": 0.0,
           "latency_ms": 23845.0,
           "est_cost_usd": 0.0126,
-          "failure_reasons": []
+          "failure_reasons": [
+            "missing_required_source"
+          ]
         }
       }
     },
@@ -5712,7 +5716,7 @@
           "goal_success": 0.0,
           "faithfulness": 0.25,
           "numeric_pass": 0.0,
-          "source_hit": 1.0,
+          "source_hit": 0.0,
           "citation_validity": 0.0,
           "abstention_correct": null,
           "leakage": 0.0,
@@ -5720,6 +5724,7 @@
           "latency_ms": 24293.0,
           "est_cost_usd": 0.0035,
           "failure_reasons": [
+            "missing_required_source",
             "numeric_mismatch"
           ]
         }
@@ -5755,7 +5760,7 @@
           "goal_success": null,
           "faithfulness": null,
           "numeric_pass": 0.0,
-          "source_hit": 1.0,
+          "source_hit": 0.0,
           "citation_validity": 1.0,
           "abstention_correct": null,
           "leakage": 0.0,
@@ -5763,6 +5768,7 @@
           "latency_ms": 86224.0,
           "est_cost_usd": 0.248,
           "failure_reasons": [
+            "missing_required_source",
             "numeric_mismatch"
           ]
         },
@@ -5773,7 +5779,7 @@
           "goal_success": 0.0,
           "faithfulness": 1.0,
           "numeric_pass": 0.0,
-          "source_hit": 1.0,
+          "source_hit": 0.0,
           "citation_validity": 0.0,
           "abstention_correct": null,
           "leakage": 0.0,
@@ -5781,6 +5787,7 @@
           "latency_ms": 10706.0,
           "est_cost_usd": 0.002,
           "failure_reasons": [
+            "missing_required_source",
             "numeric_mismatch"
           ]
         }

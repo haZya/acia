@@ -39,7 +39,7 @@ def test_parse_stream_captures_text_tools_metadata_and_errors():
         {"metadata": {"usage": {"inputTokens": 10, "outputTokens": 20, "totalTokens": 30, "cacheReadInputTokens": 5, "cacheWriteInputTokens": 7}, "metrics": {"latencyMs": 100}}},
         {"metadata": {"usage": {"inputTokens": 2, "outputTokens": 4, "totalTokens": 6, "cacheReadInputTokens": 1, "cacheWriteInputTokens": 3}, "metrics": {"latencyMs": 50}}},
     ]
-    parsed = run_eval._parse_stream(iter(events), 0.0)
+    parsed = run_eval._parse_stream(iter(events))
     assert parsed["completed"] is True
     assert parsed["timed_out"] is False
     assert parsed["text"] == "FY2025 net sales were $716.924 billion. Source: financial_facts."
@@ -63,11 +63,10 @@ def test_parse_stream_captures_text_tools_metadata_and_errors():
 def test_parse_stream_marks_timeout_and_runtime_error_not_completed():
     timeout = run_eval._parse_stream(
         iter([{"contentBlockDelta": {"contentBlockIndex": 0, "delta": {"text": "partial"}}}, {"messageStop": {"stopReason": "timeout_exceeded"}}]),
-        0.0,
     )
     assert timeout["timed_out"] is True
     assert timeout["completed"] is False
-    err = run_eval._parse_stream(iter([{"runtimeClientError": {"message": "boom"}}]), 0.0)
+    err = run_eval._parse_stream(iter([{"runtimeClientError": {"message": "boom"}}]))
     assert err["completed"] is False
     assert err["runtime_errors"][0]["kind"] == "runtimeClientError"
 

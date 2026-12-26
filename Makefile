@@ -30,7 +30,7 @@ export ENABLE_AURORA ENABLE_HOSTED_UI
         snapshot-build publish sync-kb context context-import context-inspect context-smoke context-status \
         identity acl-matrix lf lf-probe policy policy-verify \
         agentcore-deploy agentcore-status agentcore-refresh agentcore-discover agentcore-eval \
-        eval score report tracing-on tracing-off tracing-status demo web-deploy clean
+        eval score report charts tracing-on tracing-off tracing-status demo web-deploy clean
 
 help:
 	@echo "ACIA PoC targets:"
@@ -44,7 +44,7 @@ help:
 	@echo "  make snapshot        Local snapshot pipeline: plan -> fetch SEC/press -> build -> validate -> golden set"
 	@echo "  make snapshot-plan   Build/print the deterministic snapshot plan for review (no downloads)"
 	@echo "  make snapshot-fetch  Fetch SEC + press/news pages for the reviewed plan (network, no AWS writes)"
-	@echo "  make snapshot-build  Build structured data/KB docs, validate, build draft golden set (local)"
+	@echo "  make snapshot-build  Build structured data/KB docs, validate, build draft golden set -> artifacts/ground_truth/ (local)"
 	@echo "  make publish         Publish snapshot to S3/S3 Tables/DynamoDB/KB bucket (requires approval)"
 	@echo "  make sync-kb         Trigger KB ingestion + smoke retrieval (requires approval)"
 	@echo "  make up              Full rebuild: data stack + KB + Context + AgentCore (+ hosted UI if ENABLE_HOSTED_UI=true) (approval)"
@@ -68,6 +68,7 @@ help:
 	@echo "  make agentcore-eval  Run AgentCore Evaluations on a scored run (RUN_ID=...; approval)"
 	@echo "  make score           Deterministic scoring for a run (RUN_ID=...; local)"
 	@echo "  make report          Generate sanitized evaluation report (RUN_ID=...; local)"
+	@echo "  make charts          Render evaluation charts (SVG/PNG) into evals/reports/<run_id>/charts (RUN_ID=...; local)"
 	@echo "  make tracing-on      Enable CloudWatch Transaction Search if pre-state was off (approval)"
 	@echo "  make tracing-off     Restore pre-state destination/cleanup only if PoC enabled it (approval)"
 	@echo "  make tracing-status  Show recorded pre-state and local toggle state (read-only)"
@@ -92,7 +93,7 @@ synth:
 	cd infra && npm run synth -- --quiet
 
 preflight:
-	$(PY) scripts/preflight_checks.py --region $(REGION)
+	$(PY) scripts/preflight_checks.py --region $(REGION) $(if $(PROFILE),--profile $(PROFILE),)
 
 # --- Snapshot (local/network only; no AWS writes) ---------------------------
 snapshot-plan:
@@ -139,7 +140,7 @@ context-import:
 	$(PY) scripts/context_provision.py --apply --stage grounding --import-only --region $(REGION) $(if $(PROFILE),--profile $(PROFILE),)
 
 context-inspect:
-	$(PY) scripts/context_provision.py --apply --stage grounding --inspect-only --grounding-timeout 240 --region $(REGION) $(if $(PROFILE),--profile $(PROFILE),)
+	$(PY) scripts/context_provision.py --stage grounding --inspect-only --grounding-timeout 240 --region $(REGION) $(if $(PROFILE),--profile $(PROFILE),)
 
 context-smoke:
 	$(PY) scripts/context_smoke.py --apply --region $(REGION) $(if $(PROFILE),--profile $(PROFILE),)
@@ -203,6 +204,9 @@ score:
 
 report:
 	$(PY) scripts/report.py $(if $(RUN_ID),--run-id $(RUN_ID),)
+
+charts:
+	$(PY) scripts/chart_eval.py $(if $(RUN_ID),--run-id $(RUN_ID),)
 
 # --- CloudWatch Transaction Search -----------------------------------------
 tracing-on:
