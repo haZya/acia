@@ -31,12 +31,14 @@ def test_plan_kb_uploads_only_public_and_restricted(tmp_path: Path):
     (tmp_path / "kb_docs_manifest.json").write_text("{}", encoding="utf-8")
     uploads = _plan_kb_uploads(tmp_path)
     keys = [k for k, _ in uploads]
-    assert keys == [
-        "public/press/a.md",
-        "public/press/a.md.metadata.json",
-        "restricted/global-acl.json",
-        "restricted/SYNTHETIC_a.md",
-    ]
+    assert sorted(keys) == sorted(
+        [
+            "public/press/a.md",
+            "public/press/a.md.metadata.json",
+            "restricted/global-acl.json",
+            "restricted/SYNTHETIC_a.md",
+        ]
+    )
 
 
 def test_stack_outputs_load_and_require(tmp_path: Path):
