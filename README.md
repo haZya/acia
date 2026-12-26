@@ -37,6 +37,22 @@ and filings, Amazon press and news items, curated segment metrics and corporate 
 - **Identity and ACL demonstrations** - identity-enhanced KB/Context sessions, Gateway Cedar
   policies, an ACL matrix and an optional Lake Formation spike for S3 Tables.
 
+## Architecture
+
+[![End-to-end architecture](docs/diagrams/01-end-to-end-architecture.png)](docs/diagrams/01-end-to-end-architecture.png)
+
+*End-to-end architecture: public sources, data foundation, AWS Context semantic layer, AgentCore gateways and Cedar policy, three harness arms, consumers and evaluation.*
+
+[![AWS Context semantic layer](docs/diagrams/02-aws-context-semantic-layer.png)](docs/diagrams/02-aws-context-semantic-layer.png)
+
+*AWS Context semantic layer: ontologies and connections, Agent Context graph, grounding, curation and customization, MCP/Gateway interfaces and identity-scoped access.*
+
+[![Harness arms, evaluation and identity-enhanced ACL path](docs/diagrams/03-harness-arms-evaluation-identity.png)](docs/diagrams/03-harness-arms-evaluation-identity.png)
+
+*Harness arms, evaluation and identity-enhanced ACL path: config-only arms on Amazon Ergo, Gateway/Cedar policy, full evaluation and direct ACL sessions.*
+
+Editable `.drawio` sources plus the data-pipeline ([diagram 4](docs/diagrams/04-data-pipeline-and-publication.png)) and identity/ACL/policy ([diagram 5](docs/diagrams/05-identity-acl-and-gateway-policy.png)) deep dives are in [`docs/diagrams/`](docs/diagrams/README.md).
+
 ## How it works
 
 - **Frozen snapshot** - SEC EDGAR XBRL and filings, Amazon press/news, curated segment and
@@ -58,7 +74,7 @@ and filings, Amazon press and news items, curated segment metrics and corporate 
 
 ## Evaluation results
 
-Full run (`phase3-full`: 38 CQs x 3 arms, 114 runs; all-attempts view, sanitized aggregates only).
+Full run (`full`: 38 CQs x 3 arms, 114 runs; all-attempts view, sanitized aggregates only).
 Cost figures are estimates from `config/pricing.yaml`. See
 [`evals/reports/full/report.md`](evals/reports/full/report.md) for the full scorecard and
 [`docs/runbooks/agentcore-evaluation.md`](docs/runbooks/agentcore-evaluation.md) for scoring
@@ -87,7 +103,7 @@ details; regenerate charts with `make charts RUN_ID=full`.
 | `apps/cli/`, `apps/web/` | `corp-intel` CLI and minimal React UI with a small local FastAPI backend |
 | `tests/` | Unit tests for transforms, validators, scoring, the web backend and hygiene (no live AWS calls by default) |
 | `artifacts/` | Gitignored generated IDs, raw eval outputs and local evidence |
-| `docs/` | Operator runbooks, demo script and design notes |
+| `docs/` | Operator runbooks, demo script, design notes and [architecture diagrams](docs/diagrams/README.md) |
 
 ## Quickstart (local, no AWS writes)
 
