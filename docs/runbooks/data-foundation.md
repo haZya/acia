@@ -45,6 +45,13 @@ in `context/data_dictionary.md`.
 
 ## 3. Deploy and operate (explicit approval required)
 
+Prerequisite: Glue Data Catalog auto-discovery must be `OPTED_IN` in the account/region
+before `make up` so AWS Context can ingest the structured tables. Run `make preflight` first
+(read-only) to record the original mode in `artifacts/context/glue-discovery-pre-state.json`,
+then enable discovery with approval (for example
+`aws glue put-catalog-discovery --mode OPTED_IN` or the Glue console). `make down` restores
+the recorded mode.
+
 ```sh
 # local/read-only checks
 make preflight                         # read-only AWS/environment checks -> artifacts/preflight/

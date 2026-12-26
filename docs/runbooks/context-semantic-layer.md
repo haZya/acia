@@ -28,11 +28,12 @@ Inputs:
 - Data stack deployed and KB synced. `make up` provisions Context automatically unless
   `--skip-context` is passed to `scripts/up.py`; stack outputs are in untracked
   `artifacts/stack-outputs.json`.
-- Before structured Glue metadata ingestion, enable Glue Data Catalog auto-discovery in the
-  account (with approval). `make preflight` records its read-only `mode` at
-  `artifacts/context/glue-discovery-pre-state.json` if not already present (raw
-  `aws glue get-catalog-discovery` JSON with `"Mode"` is also accepted there); do not change
-  it without approval. `make down` restores the recorded mode.
+- Glue Data Catalog auto-discovery must be `OPTED_IN` in the account/region before structured
+  Glue metadata ingestion (required before `make up`; enable with approval). Run
+  `make preflight` first (read-only) to record the original mode at
+  `artifacts/context/glue-discovery-pre-state.json` (raw `aws glue get-catalog-discovery`
+  JSON with `"Mode"` is also accepted there); do not change it without approval. `make down`
+  restores the recorded mode.
 - S3 Tables must be mounted in Glue Data Catalog through the `s3tablescatalog` federated
   catalog. `--stage connections` creates it if absent; `make down` deletes it only if this
   project created it.

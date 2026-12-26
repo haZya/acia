@@ -40,7 +40,7 @@ letters/digits/underscores; `CorpIntelAssistant` is the project name). Gateway n
 - Data stack, Managed KB and Context Agent Context deployed and synced (`make up` deploys
   AgentCore and policies by default; pass `--skip-agentcore` to `scripts/up.py` or run
   `make agentcore-deploy` separately to control that step).
-- A recent `agentcore` CLI (>= 1.7.0) is installed locally. `scripts/agentcore_deploy.py
+- A recent `agentcore` CLI (>= 1.8.0) is installed locally. `scripts/agentcore_deploy.py
   --apply` writes the gitignored local `assistant/agentcore/aws-targets.json` for the
   current account/region and sets local CLI `transactionSearch=false` so tracing stays under
   `scripts/toggle_tracing.py` control.

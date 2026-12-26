@@ -22,17 +22,17 @@ and filings, Amazon press and news items, curated segment metrics and corporate 
   small custom Turtle ontology, grounding, data dictionary, verified SQL examples and
   retrieval instructions.
 - **Agents** - Amazon Bedrock AgentCore Gateways expose Context and the Managed KB as tools to
-  three config-only harnesses (`model-only`, `kb-only`, `context-on`), all using Amazon Ergo
+  three config-only harnesses (`model_only`, `kb_only`, `context_on`), all using Amazon Ergo
   (`global.amazon.ergo-1.0` by default; the model is configurable).
 - **Evaluation and consumers** - AgentCore Evaluations and Observability score and trace the
-  three arms. A CLI and a minimal React (Vite + TypeScript) UI served on localhost are the
-  consumer surfaces.
+  three arms. A CLI and a minimal React (Vite + TypeScript) UI (local or optional hosted) are
+  the consumer surfaces.
 
 ## Repository layout
 
 | Path | Purpose |
 |---|---|
-| `infra/` | CDK app (TypeScript): `PocDataStack` plus optional flag-gated stacks |
+| `infra/` | CDK app (TypeScript): `PocDataStack` and optional `PocWebStack` (hosted UI) |
 | `assistant/` | AgentCore CLI project: harnesses, gateways, targets, prompts, policies |
 | `scripts/` | Snapshot, validation, KB, Context provisioning, eval, reporting, hygiene, teardown, tracing toggle |
 | `config/` | Committed defaults (`sources.yaml`, `concepts.yaml`, `models.yaml`, `pricing.yaml`, `arms.yaml`); real overrides live in gitignored `config/local/` |
@@ -43,12 +43,12 @@ and filings, Amazon press and news items, curated segment metrics and corporate 
 | `apps/cli/`, `apps/web/` | `corp-intel` CLI and minimal React UI with a small local FastAPI backend |
 | `tests/` | Unit tests for transforms, validators, scoring, the web backend and hygiene (no live AWS calls by default) |
 | `artifacts/` | Gitignored generated IDs, raw eval outputs and local evidence |
-| `docs/` | Operator runbooks and conventions |
+| `docs/` | Operator runbooks, demo script and design notes |
 
-## Quickstart
+## Quickstart (local, no AWS writes)
 
-Prerequisites: Python 3.12-3.13 with `uv`, Node >= 26, GNU make, and an AWS profile selected
-out-of-band via the environment (`AWS_PROFILE`, never committed).
+Prerequisites: Python 3.12-3.13 with `uv`, Node >= 26, and GNU make (WSL/Git Bash on
+Windows).
 
 ```sh
 uv sync                         # Python dependencies and lockfile (creates .venv)
@@ -60,6 +60,48 @@ make synth                      # synthesize the CDK app; no AWS calls
 make snapshot                   # local snapshot pipeline (public network; no AWS writes)
 make web-build                  # build the React UI into apps/web/dist
 ```
+
+`make snapshot` needs a real SEC contact email via `ACIA_SEC_CONTACT_EMAIL` or gitignored
+`config/local/aciaconfig.yaml` (see
+[`data-foundation.md`](docs/runbooks/data-foundation.md#1-local-configuration-never-committed)).
+
+## Quick deploy
+
+Everything below mutates or spends on AWS and needs explicit approval for that action.
+`make up` rebuilds the full stack from the local snapshot and config in roughly 30-40
+minutes and writes `artifacts/up_report.json`; `make down` removes all stacks and resources
+and writes `artifacts/teardown_report.json`.
+
+Before the first `make up`:
+
+- Create gitignored `config/local/aciaconfig.yaml` with `sec_contact_email`, `aws_profile`
+  and `region`, and copy `config/acl-users.example.yaml` to
+  `config/local/acl-users.yaml` (placeholder emails are fine for a first deploy).
+- Use a CDK-bootstrapped account/region (`CDKToolkit`, checked by `make preflight`) with AWS
+  credentials via `AWS_PROFILE` or `config/local/aciaconfig.yaml`, and install the
+  `agentcore` CLI >= 1.8.0 on `PATH`.
+- Enable Glue Data Catalog auto-discovery (`Mode=OPTED_IN`) in the account/region: AWS
+  Context structured-table ingestion requires it before `make up`. Run `make preflight`
+  first (read-only) so the original mode is recorded in
+  `artifacts/context/glue-discovery-pre-state.json`, then opt in with approval (for example
+  `aws glue put-catalog-discovery --mode OPTED_IN` or the Glue console). If discovery is
+  already `OPTED_IN`, leave it; `make down` restores the recorded mode.
+- Have the local snapshot built (`make snapshot`) and local checks passing.
+
+```sh
+make preflight                    # read-only AWS checks; records tracing + Glue discovery pre-states
+aws glue put-catalog-discovery --mode OPTED_IN   # once per account/region; approval required
+make up                           # data stack, publish, KB sync, Context, AgentCore + policies
+ENABLE_HOSTED_UI=true make up     # full rebuild plus hosted public-corpus UI (PocWebStack)
+make web-deploy                   # deploy/update only the hosted UI on an existing deployment
+make down                         # remove all stacks/resources, including hosted UI
+```
+
+The optional hosted UI is off by default (`ENABLE_HOSTED_UI=false`). `PocWebStack` is a
+public-corpus demo only: private S3 + CloudFront OAC + a private Lambda API, no AWS
+credentials in the browser, no restricted docs and no per-user ACL claim; its origin timeout
+is about 2 minutes. The URL and deploy report are written to untracked
+`artifacts/web-outputs.json` and `artifacts/web/web-deploy-report.json`.
 
 ## Consumer CLI and local React UI
 
@@ -79,16 +121,13 @@ apps/cli/corp-intel eval run --arms all --cqs core   # dry run; add --apply + co
 apps/cli/corp-intel snapshot plan
 ```
 
-On Windows use `apps\cli\corp-intel.cmd` (or `PYTHONPATH=apps/cli/src uv run python -m corp_intel ...`).
-`corp-intel status` reports the local deployment marker; the stack may still be idle/not deployed
-after `make down` - run `make up` (with approval) before asking. The managed harness/gateway path
-is public-corpus only and makes no per-user ACL claim; per-user ACLs are demonstrated through
-direct identity-enhanced KB/Context sessions.
-
-The optional hosted UI path is flag-off by default: `ENABLE_HOSTED_UI=true make up` or
-`make web-deploy` deploys `PocWebStack` (private S3 + CloudFront OAC + a private Lambda API in
-clearly labelled public-corpus demo mode); `make down` removes it. It never puts AWS credentials
-in the browser and exposes no restricted docs.
+On Windows use `apps\cli\corp-intel.cmd` (or set `PYTHONPATH=apps/cli/src` and run
+`uv run python -m corp_intel ...`). `corp-intel status` reports the local deployment marker;
+the stack may still be idle/not deployed after `make down` - run `make up` (with approval)
+before asking. The managed harness/gateway path is public-corpus only and makes no per-user
+ACL claim; per-user ACLs are demonstrated through direct identity-enhanced KB/Context
+sessions. For the optional hosted UI (`PocWebStack`), see [Quick deploy](#quick-deploy);
+localhost remains the full-featured UI and identity/ACL demo path.
 
 Deploy and operate with the runbooks:
 
@@ -106,8 +145,9 @@ Deploy and operate with the runbooks:
 - [`docs/runbooks/consumer-ops.md`](docs/runbooks/consumer-ops.md) - CLI and UI commands,
   full `make up` / `make down`, optional hosted UI, refresh/rebuild steps, troubleshooting
   and hygiene.
-- [`docs/runbooks/README.md`](docs/runbooks/README.md) - operator conventions; `AGENTS.md` -
-  approval, hygiene and agent rules. Demo walkthrough: [`docs/demo.md`](docs/demo.md).
+- [`docs/runbooks/README.md`](docs/runbooks/README.md) - operator conventions, permission
+  gate and hygiene; `AGENTS.md` - approval, hygiene and agent rules.
+- [`docs/demo.md`](docs/demo.md) - 10-minute demo script.
 
 `make publish`, `make sync-kb`, `make up`, `make down`, `make context`, `make identity`,
 `make acl-matrix`, `make policy`, `make policy-verify`, `make context-smoke`, `make eval`,
